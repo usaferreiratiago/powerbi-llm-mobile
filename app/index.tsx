@@ -25,3 +25,4 @@ export default function SignInScreen() {
  </KeyboardAvoidingView>;
 }
 const s=StyleSheet.create({root:{flex:1,backgroundColor:'#FFFDF7',justifyContent:'space-between',padding:24,paddingTop:70,paddingBottom:36},hero:{gap:22,flex:1,justifyContent:'center',overflow:'hidden'},glow:{position:'absolute',width:300,height:300,borderRadius:150,backgroundColor:'#FFF1B8',right:-180,top:-40},tagline:{fontSize:33,fontWeight:'900',lineHeight:39,color:colors.ink,letterSpacing:-1},description:{fontSize:15,lineHeight:23,color:colors.muted,maxWidth:290},form:{gap:12},formTitle:{fontSize:21,fontWeight:'800',color:colors.ink,marginBottom:4},label:{fontSize:12,fontWeight:'700',color:colors.ink},input:{height:48,borderRadius:13,backgroundColor:'#F6F6F4',paddingHorizontal:14,color:colors.ink},hint:{fontSize:11,color:colors.muted,textAlign:'center',marginTop:2}});
+/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
