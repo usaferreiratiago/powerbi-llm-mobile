@@ -1,0 +1,634 @@
+// Chat: ask questions about the organization's TMDL documents, with saved conversations and cited sources.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Pressable, Text, TextInput, View } from "react-native";
+
+import { Toggle } from "@/components/native";
+import { useToast } from "@/components/ui/Toast";
+import {
+    Badge,
+    Banner,
+    Body,
+    Btn,
+    Chips,
+    confirm,
+    EmptyState,
+    Field,
+    formatDate,
+    Icon,
+    icons,
+    Screen,
+    SelectField,
+    Sheet,
+    SkeletonRows,
+} from "@/features/ui";
+import { api, qk } from "@/lib/api";
+import { asList, enc, errorMessage, http, orgPath } from "@/lib/http";
+import { useThemeColors } from "@/lib/theme";
+import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
+
+const CHAT_PROVIDERS = ["auto", "gemini", "claude", "openai"] as const;
+type ChatProvider = (typeof CHAT_PROVIDERS)[number];
+type StatusFilter = "all" | "RAW" | "ENRICHED";
+
+const STARTER_QUESTIONS = [
+  "Which measures are defined across my TMDL files and what are their DAX expressions?",
+  "Which tables or columns are missing business descriptions or synonyms?",
+  "Explain the relationships and key columns used in the semantic model.",
+  "How do the glossary terms map to the measures in my TMDL documents?",
+];
+
+interface SourceReference {
+  documentId: string;
+  documentName: string;
+  tableName: string | null;
+  status: string;
+  relevanceScore: number;
+  matchedObjects: string[];
+}
+
+interface ChatSessionSummary {
+  id: string;
+  title: string;
+  isPinned: boolean;
+  messageCount: number;
+  semanticModelId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface StoredMessage {
+  id: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  providerUsed: string | null;
+  modelUsed: string | null;
+  sources: SourceReference[];
+  createdAt: string;
+}
+
+interface ChatResponse {
+  sessionId: string | null;
+  assistantMessageId: string | null;
+  providerUsed: string;
+  modelUsed: string;
+  answer: string;
+  sources: SourceReference[];
+  generatedAtUtc: string;
+}
+
+interface Turn {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  timestampUtc: string;
+  providerUsed?: string | null;
+  modelUsed?: string | null;
+  sources?: SourceReference[];
+}
+
+export default function ChatScreen() {
+  const { t, i18n } = useTranslation();
+  const c = useThemeColors();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { orgId } = useOrg();
+  const base = `${orgPath(orgId)}/chat`;
+
+  const [messages, setMessages] = useState<Turn[]>([]);
+  const [question, setQuestion] = useState("");
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [provider, setProvider] = useState<ChatProvider>("auto");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [maxContextDocs, setMaxContextDocs] = useState("8");
+  const [modelOverride, setModelOverride] = useState("");
+  const [semanticModelId, setSemanticModelId] = useState("");
+  const [selectedDocIds, setSelectedDocIds] = useState<string[]>([]);
+  const [onlyMine, setOnlyMine] = useState(true);
+  const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [renaming, setRenaming] = useState<ChatSessionSummary | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const documents = useQuery({
+    queryKey: qk.tmdl(orgId),
+    queryFn: () => api.tmdlDocuments(orgId),
+    enabled: !!orgId,
+  });
+  const models = useQuery({
+    queryKey: qk.models(orgId, 1),
+    queryFn: () => api.models(orgId, 1, 100),
+    enabled: !!orgId,
+  });
+  const sessionsKey = qk.feature(
+    orgId,
+    "chat-sessions",
+    onlyMine,
+    semanticModelId,
+  );
+  const sessions = useQuery({
+    queryKey: sessionsKey,
+    queryFn: async () => {
+      const parts = ["limit=50"];
+      if (onlyMine) parts.push("mine=true");
+      if (semanticModelId)
+        parts.push(`semanticModelId=${enc(semanticModelId)}`);
+      return asList<ChatSessionSummary>(
+        await http<unknown>("GET", `${base}/sessions?${parts.join("&")}`),
+      );
+    },
+    enabled: !!orgId,
+  });
+
+  const visibleDocs = useMemo(
+    () =>
+      (documents.data ?? []).filter(
+        (doc) => statusFilter === "all" || doc.status === statusFilter,
+      ),
+    [documents.data, statusFilter],
+  );
+
+  const startNew = () => {
+    setActiveSessionId(null);
+    setMessages([]);
+    setError(null);
+  };
+
+  const openSession = useMutation({
+    mutationFn: (id: string) =>
+      http<ChatSessionSummary & { messages: StoredMessage[] }>(
+        "GET",
+        `${base}/sessions/${enc(id)}`,
+      ),
+    onSuccess: (detail) => {
+      setActiveSessionId(detail.id);
+      setMessages(
+        detail.messages
+          .filter(
+            (message) =>
+              message.role === "user" || message.role === "assistant",
+          )
+          .map((message) => ({
+            id: message.id,
+            role: message.role as "user" | "assistant",
+            content: message.content,
+            timestampUtc: message.createdAt,
+            providerUsed: message.providerUsed,
+            modelUsed: message.modelUsed,
+            sources: message.sources,
+          })),
+      );
+      setSessionsOpen(false);
+      setError(null);
+    },
+    onError: (failure) =>
+      toast.show({
+        message: errorMessage(failure, "Unable to load conversation."),
+      }),
+  });
+
+  const patchSession = useMutation({
+    mutationFn: ({
+      id,
+      body,
+    }: {
+      id: string;
+      body: { isPinned?: boolean; title?: string };
+    }) =>
+      http<ChatSessionSummary>("PATCH", `${base}/sessions/${enc(id)}`, body),
+    onSuccess: (_data, { body }) => {
+      void queryClient.invalidateQueries({ queryKey: sessionsKey });
+      if (body.title) {
+        setRenaming(null);
+        toast.show({ message: t("Conversation renamed.") });
+      }
+    },
+    onError: (failure) =>
+      toast.show({
+        message: errorMessage(failure, "Unable to rename conversation."),
+      }),
+  });
+
+  const deleteSession = useMutation({
+    mutationFn: (id: string) =>
+      http<void>("DELETE", `${base}/sessions/${enc(id)}`),
+    onSuccess: (_data, id) => {
+      void queryClient.invalidateQueries({ queryKey: sessionsKey });
+      if (activeSessionId === id) startNew();
+      toast.show({ message: t("Conversation deleted.") });
+    },
+    onError: (failure) =>
+      toast.show({
+        message: errorMessage(failure, "Unable to delete conversation."),
+      }),
+  });
+
+  const ask = useMutation({
+    mutationFn: ({
+      text,
+      history,
+    }: {
+      text: string;
+      history: { role: string; content: string }[];
+    }) =>
+      http<ChatResponse>("POST", `${base}/ask`, {
+        question: text,
+        provider,
+        status: statusFilter,
+        maxContextDocs: Math.max(1, Math.min(50, Number(maxContextDocs) || 8)),
+        persist: true,
+        ...(activeSessionId ? { sessionId: activeSessionId } : {}),
+        ...(modelOverride.trim() ? { model: modelOverride.trim() } : {}),
+        ...(semanticModelId ? { semanticModelId } : {}),
+        ...(selectedDocIds.length ? { documentIds: selectedDocIds } : {}),
+        ...(history.length ? { history } : {}),
+      }),
+    onSuccess: (response) => {
+      if (response.sessionId) setActiveSessionId(response.sessionId);
+      setMessages((current) => [
+        ...current,
+        {
+          id: response.assistantMessageId ?? `assistant-${Date.now()}`,
+          role: "assistant",
+          content: response.answer,
+          timestampUtc: response.generatedAtUtc,
+          providerUsed: response.providerUsed,
+          modelUsed: response.modelUsed,
+          sources: response.sources,
+        },
+      ]);
+      void queryClient.invalidateQueries({ queryKey: sessionsKey });
+    },
+    onError: (failure) =>
+      setError(errorMessage(failure, "Unable to get an answer.")),
+  });
+
+  const send = (raw: string) => {
+    const text = raw.trim();
+    if (!text || ask.isPending) return;
+    const history = messages
+      .slice(-6)
+      .map((message) => ({ role: message.role, content: message.content }));
+    setMessages((current) => [
+      ...current,
+      {
+        id: `user-${Date.now()}`,
+        role: "user",
+        content: text,
+        timestampUtc: new Date().toISOString(),
+      },
+    ]);
+    setQuestion("");
+    setError(null);
+    ask.mutate({ text, history });
+  };
+
+  const askDelete = async (item: ChatSessionSummary) => {
+    const confirmed = await confirm({
+      title: t("Delete conversation"),
+      message: item.title,
+      confirmLabel: t("Delete"),
+      cancelLabel: t("Cancel"),
+      destructive: true,
+    });
+    if (confirmed) deleteSession.mutate(item.id);
+  };
+
+  const sortedSessions = useMemo(
+    () =>
+      [...(sessions.data ?? [])].sort((a, b) =>
+        a.isPinned !== b.isPinned
+          ? a.isPinned
+            ? -1
+            : 1
+          : new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
+      ),
+    [sessions.data],
+  );
+
+  const modelOptions = [
+    { value: "", label: t("All models") },
+    ...(models.data?.items ?? []).map((model) => ({
+      value: model.id,
+      label: model.name,
+    })),
+  ];
+
+  return (
+    <>
+      <Screen<Turn>
+        title={t("Chat")}
+        description={
+          messages.length
+            ? undefined
+            : t(
+                "Ask questions about your TMDL documents, measures and glossary.",
+              )
+        }
+        actions={[
+          {
+            icon: icons.history,
+            label: t("Conversations"),
+            onPress: () => setSessionsOpen(true),
+          },
+          {
+            icon: { ios: "slider.horizontal.3", android: "tune" },
+            label: t("Settings"),
+            onPress: () => setSettingsOpen(true),
+          },
+          { icon: icons.plus, label: t("New conversation"), onPress: startNew },
+        ]}
+        list={{
+          data: messages,
+          keyExtractor: (turn) => turn.id,
+          renderItem: (turn) => (
+            <View
+              className={cn(
+                "gap-stack rounded-card p-inset",
+                turn.role === "user"
+                  ? "ml-group bg-secondary"
+                  : "mr-inline border-hairline border-border bg-card",
+              )}
+            >
+              <Text className="font-mono text-[11px] uppercase leading-[16px] text-muted-foreground">
+                {turn.role === "user" ? t("You") : t("Assistant")} ·{" "}
+                {formatDate(turn.timestampUtc, i18n.language)}
+              </Text>
+              <Text
+                selectable
+                className="font-body text-[15px] leading-[22px] text-foreground"
+              >
+                {turn.content}
+              </Text>
+              {turn.providerUsed ? (
+                <View className="flex-row flex-wrap gap-stack">
+                  <Badge label={turn.providerUsed} tone="info" />
+                  {turn.modelUsed ? <Badge label={turn.modelUsed} /> : null}
+                </View>
+              ) : null}
+              {turn.sources?.length ? (
+                <View className="gap-inline">
+                  <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
+                    {t("Sources")}
+                  </Text>
+                  {turn.sources.map((source) => (
+                    <Text
+                      key={source.documentId}
+                      className="font-body text-[13px] leading-[18px] text-muted-foreground"
+                    >
+                      {source.documentName}
+                      {source.tableName ? ` · ${source.tableName}` : ""} ·{" "}
+                      {Math.round(source.relevanceScore * 100) / 100}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
+            </View>
+          ),
+          empty: (
+            <EmptyState
+              icon={icons.chat}
+              title={t("Start a conversation")}
+              hint={t("Pick a starter question or type your own below.")}
+              action={
+                <View className="w-full gap-stack">
+                  {STARTER_QUESTIONS.map((starter) => (
+                    <Pressable
+                      key={starter}
+                      accessibilityRole="button"
+                      onPress={() => send(t(starter))}
+                      className="min-h-[44px] justify-center rounded-control border-hairline border-border bg-card px-[12px] py-stack active:bg-secondary"
+                    >
+                      <Text className="font-body text-[14px] leading-[20px] text-foreground">
+                        {t(starter)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              }
+            />
+          ),
+          footer: ask.isPending ? (
+            <SkeletonRows rows={1} />
+          ) : error ? (
+            <Banner tone="error">{error}</Banner>
+          ) : undefined,
+        }}
+        footer={
+          <View className="flex-row items-end gap-stack">
+            <TextInput
+              accessibilityLabel={t("Question")}
+              value={question}
+              onChangeText={setQuestion}
+              placeholder={t("Ask a question about your semantic model…")}
+              placeholderTextColor={c.mutedForeground}
+              multiline
+              className="max-h-[120px] min-h-[44px] flex-1 rounded-control border-hairline border-border bg-card px-[12px] py-[10px] font-body text-[16px] text-foreground"
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("Send")}
+              disabled={!question.trim() || ask.isPending}
+              onPress={() => send(question)}
+              className={cn(
+                "min-h-[44px] min-w-[44px] items-center justify-center rounded-control bg-primary active:opacity-80",
+                (!question.trim() || ask.isPending) && "opacity-50",
+              )}
+            >
+              <Icon icon={icons.send} size={18} color={c.primaryForeground} />
+            </Pressable>
+          </View>
+        }
+      />
+
+      <Sheet
+        visible={sessionsOpen}
+        title={t("Conversations")}
+        onClose={() => setSessionsOpen(false)}
+      >
+        <Toggle
+          label={t("Only my conversations")}
+          value={onlyMine}
+          onChange={setOnlyMine}
+        />
+        {sessions.isLoading ? <SkeletonRows rows={3} /> : null}
+        {sessions.error ? (
+          <Banner tone="error">{errorMessage(sessions.error)}</Banner>
+        ) : null}
+        {!sessions.isLoading && sortedSessions.length === 0 ? (
+          <Body muted>{t("No saved conversations yet.")}</Body>
+        ) : null}
+        {sortedSessions.map((item) => (
+          <View
+            key={item.id}
+            className="gap-stack rounded-card border-hairline border-border bg-card p-inset"
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={item.title}
+              onPress={() => openSession.mutate(item.id)}
+              className="min-h-[44px] justify-center active:opacity-70"
+            >
+              <Text className="font-body-semibold text-[15px] leading-[20px] text-foreground">
+                {item.isPinned ? "• " : ""}
+                {item.title}
+              </Text>
+              <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
+                {item.messageCount} {t("messages")} ·{" "}
+                {formatDate(item.updatedAt, i18n.language)}
+              </Text>
+            </Pressable>
+            <View className="flex-row flex-wrap gap-stack">
+              <Btn
+                small
+                variant="secondary"
+                icon={icons.pin}
+                label={item.isPinned ? t("Unpin") : t("Pin")}
+                onPress={() =>
+                  patchSession.mutate({
+                    id: item.id,
+                    body: { isPinned: !item.isPinned },
+                  })
+                }
+              />
+              <Btn
+                small
+                variant="secondary"
+                icon={icons.edit}
+                label={t("Rename")}
+                onPress={() => {
+                  setRenaming(item);
+                  setRenameValue(item.title);
+                }}
+              />
+              <Btn
+                small
+                variant="ghost"
+                icon={icons.trash}
+                label={t("Delete")}
+                onPress={() => void askDelete(item)}
+              />
+            </View>
+            {renaming?.id === item.id ? (
+              <View className="gap-stack">
+                <Field
+                  label={t("Title")}
+                  value={renameValue}
+                  onChangeText={setRenameValue}
+                  autoCapitalize="sentences"
+                />
+                <Btn
+                  small
+                  label={t("Save")}
+                  loading={patchSession.isPending}
+                  disabled={!renameValue.trim()}
+                  onPress={() =>
+                    patchSession.mutate({
+                      id: item.id,
+                      body: { title: renameValue.trim() },
+                    })
+                  }
+                />
+              </View>
+            ) : null}
+          </View>
+        ))}
+      </Sheet>
+
+      <Sheet
+        visible={settingsOpen}
+        title={t("Settings")}
+        onClose={() => setSettingsOpen(false)}
+      >
+        <Chips
+          label={t("Provider")}
+          options={CHAT_PROVIDERS.map((value) => ({
+            value,
+            label: value === "auto" ? t("Auto") : value,
+          }))}
+          value={provider}
+          onChange={setProvider}
+        />
+        <Field
+          label={t("Model override")}
+          value={modelOverride}
+          onChangeText={setModelOverride}
+          mono
+          hint={t("Optional")}
+        />
+        <SelectField
+          label={t("Semantic model")}
+          options={modelOptions}
+          value={semanticModelId}
+          onChange={setSemanticModelId}
+          placeholder={t("All models")}
+        />
+        <Chips
+          label={t("Document status")}
+          options={[
+            { value: "all", label: t("All") },
+            { value: "ENRICHED", label: t("Enriched") },
+            { value: "RAW", label: t("Raw") },
+          ]}
+          value={statusFilter}
+          onChange={setStatusFilter}
+        />
+        <Field
+          label={t("Max context documents")}
+          value={maxContextDocs}
+          onChangeText={setMaxContextDocs}
+          keyboardType="number-pad"
+        />
+        <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
+          {t("Documents")}
+        </Text>
+        <Body muted>
+          {selectedDocIds.length
+            ? t("{{count}} selected", { count: selectedDocIds.length })
+            : t("All matching documents are used.")}
+        </Body>
+        {visibleDocs.map((doc) => {
+          const selected = selectedDocIds.includes(doc.id);
+          return (
+            <Pressable
+              key={doc.id}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: selected }}
+              onPress={() =>
+                setSelectedDocIds((current) =>
+                  selected
+                    ? current.filter((id) => id !== doc.id)
+                    : [...current, doc.id],
+                )
+              }
+              className="min-h-[48px] flex-row items-center gap-item rounded-control border-hairline border-border bg-card px-[12px] active:bg-secondary"
+            >
+              <View
+                className={cn(
+                  "h-[22px] w-[22px] items-center justify-center rounded-[6px] border-hairline border-border",
+                  selected && "bg-primary",
+                )}
+              >
+                {selected ? (
+                  <Icon
+                    icon={icons.check}
+                    size={14}
+                    color={c.primaryForeground}
+                  />
+                ) : null}
+              </View>
+              <Text className="flex-1 font-body text-[14px] leading-[20px] text-foreground">
+                {doc.name}
+              </Text>
+              <Badge label={doc.status} />
+            </Pressable>
+          );
+        })}
+      </Sheet>
+    </>
+  );
+}
+/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
