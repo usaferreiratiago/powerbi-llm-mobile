@@ -1,0 +1,38 @@
+import {
+    SegmentedButton,
+    SingleChoiceSegmentedButtonRow,
+    Text,
+} from "@expo/ui/jetpack-compose";
+import { fillMaxWidth, weight } from "@expo/ui/jetpack-compose/modifiers";
+
+import { NativeHost } from "./NativeHost";
+import type { SegmentedControlProps } from "./types";
+
+/** Material 3 single-choice segmented buttons, sharing the row's width equally. */
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+}: SegmentedControlProps<T>) {
+  return (
+    <NativeHost matchContents={{ vertical: true }} style={{ width: "100%" }}>
+      <SingleChoiceSegmentedButtonRow modifiers={[fillMaxWidth()]}>
+        {options.map((o) => (
+          <SegmentedButton
+            key={o.value}
+            selected={o.value === value}
+            onClick={() => o.value !== value && onChange(o.value)}
+            modifiers={[weight(1)]}
+          >
+            <SegmentedButton.Label>
+              <Text maxLines={1} overflow="ellipsis">
+                {o.label}
+              </Text>
+            </SegmentedButton.Label>
+          </SegmentedButton>
+        ))}
+      </SingleChoiceSegmentedButtonRow>
+    </NativeHost>
+  );
+}
+/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
