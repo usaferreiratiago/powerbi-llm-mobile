@@ -1,11 +1,57 @@
-import '../src/i18n';
-import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useState } from 'react';
-import { colors } from '@/theme/colors';
+import { Ionicons } from "@expo/vector-icons";
+import { Tabs } from "expo-router";
+import { useTranslation } from "react-i18next";
 
-export default function RootLayout() {
- const [client] = useState(() => new QueryClient({defaultOptions:{queries:{staleTime:30000,retry:1}}}));
- return <QueryClientProvider client={client}><StatusBar style="dark"/><Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:colors.background}}}/></QueryClientProvider>;
+export default function AppTabs() {
+  const { t } = useTranslation();
+
+  return (
+    <Tabs
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarActiveTintColor: "#9A7400",
+        tabBarInactiveTintColor: "#858994",
+        tabBarStyle: {
+          height: 82,
+          paddingTop: 9,
+          paddingBottom: 20,
+          borderTopColor: "#ECECE8",
+          backgroundColor: "#FFFFFF",
+        },
+        tabBarLabelStyle: {
+          fontSize: 10,
+          fontWeight: "700",
+        },
+        tabBarIcon: ({ color, size, focused }) => {
+          const icons: Record<
+            string,
+            [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap]
+          > = {
+            index: ["home", "home-outline"],
+            models: ["cube", "cube-outline"],
+            assistant: ["sparkles", "sparkles-outline"],
+            glossary: ["book", "book-outline"],
+            more: ["menu", "menu-outline"],
+          };
+
+          const pair = icons[route.name] ?? ["ellipse", "ellipse-outline"];
+
+          return (
+            <Ionicons
+              name={focused ? pair[0] : pair[1]}
+              size={size}
+              color={typeof color === "string" ? color : "#858994"}
+            />
+          );
+        },
+      })}
+    >
+      <Tabs.Screen name="index" options={{ title: t("home") }} />
+      <Tabs.Screen name="models" options={{ title: t("models") }} />
+      <Tabs.Screen name="assistant" options={{ title: t("assistant") }} />
+      <Tabs.Screen name="glossary" options={{ title: t("glossary") }} />
+      <Tabs.Screen name="more" options={{ title: t("more") }} />
+      <Tabs.Screen name="improvements" options={{ href: null }} />
+    </Tabs>
+  );
 }
