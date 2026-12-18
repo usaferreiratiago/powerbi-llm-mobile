@@ -1,0 +1,27 @@
+import { useEffect, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Brand } from '@/components/Brand';
+import { ActionButton, Card } from '@/components/UI';
+import { colors } from '@/theme/colors';
+import { tokenStorage } from '@/services/storage';
+import { ledgerApi } from '@/services/ledger-api';
+import { env } from '@/config/env';
+import { useTranslation } from 'react-i18next';
+
+export default function SignInScreen() {
+ const router=useRouter(); const {t}=useTranslation();
+ const [email,setEmail]=useState(''); const [password,setPassword]=useState(''); const [busy,setBusy]=useState(false);
+ useEffect(()=>{void tokenStorage.get().then(token=>{if(token) router.replace('/(app)');});},[router]);
+ const submit=async()=>{ if(!email.trim()||!password){Alert.alert(t('error'),`${t('email')} / ${t('password')}`);return;}
+  setBusy(true); try {const result=await ledgerApi.login(email,password); if(result.access_token) await tokenStorage.set(result.access_token); router.replace('/(app)');}
+  catch(e){Alert.alert(t('error'),e instanceof Error?e.message:t('error'));} finally{setBusy(false);}
+ };
+ return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={s.root}>
+  <View style={s.hero}><View style={s.glow}/><Brand/><Text style={s.tagline}>{t('tagline')}</Text><Text style={s.description}>Explore, understand and improve your semantic models with the power of AI.</Text></View>
+  <Card style={s.form}><Text style={s.formTitle}>{t('signIn')}</Text><Text style={s.label}>{t('email')}</Text><TextInput autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} placeholder="you@company.com" style={s.input}/>
+  <Text style={s.label}>{t('password')}</Text><TextInput secureTextEntry value={password} onChangeText={setPassword} placeholder="••••••••" style={s.input}/>
+  <ActionButton title={t('signIn')} onPress={submit} loading={busy}/><Text style={s.hint}>{env.useMockData?t('signInHint'):'Connected to your organization'}</Text></Card>
+ </KeyboardAvoidingView>;
+}
+const s=StyleSheet.create({root:{flex:1,backgroundColor:'#FFFDF7',justifyContent:'space-between',padding:24,paddingTop:70,paddingBottom:36},hero:{gap:22,flex:1,justifyContent:'center',overflow:'hidden'},glow:{position:'absolute',width:300,height:300,borderRadius:150,backgroundColor:'#FFF1B8',right:-180,top:-40},tagline:{fontSize:33,fontWeight:'900',lineHeight:39,color:colors.ink,letterSpacing:-1},description:{fontSize:15,lineHeight:23,color:colors.muted,maxWidth:290},form:{gap:12},formTitle:{fontSize:21,fontWeight:'800',color:colors.ink,marginBottom:4},label:{fontSize:12,fontWeight:'700',color:colors.ink},input:{height:48,borderRadius:13,backgroundColor:'#F6F6F4',paddingHorizontal:14,color:colors.ink},hint:{fontSize:11,color:colors.muted,textAlign:'center',marginTop:2}});
