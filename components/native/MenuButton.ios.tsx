@@ -1,12 +1,12 @@
 import {
-  Box,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuPopup,
-  Icon,
-  Spacer,
-  Text,
-  TextButton,
+    Box,
+    DropdownMenuGroup,
+    DropdownMenuItem,
+    DropdownMenuPopup,
+    Icon,
+    Spacer,
+    Text,
+    TextButton,
 } from "@expo/ui/jetpack-compose";
 import { height, width } from "@expo/ui/jetpack-compose/modifiers";
 import { Fragment, useState } from "react";
@@ -28,14 +28,19 @@ type Action = MenuButtonProps["actions"][number];
 function grouped(actions: Action[]): Action[][] {
   let cut = actions.length;
   while (cut > 0 && actions[cut - 1]?.destructive) cut--;
-  return cut === 0 || cut === actions.length ? [actions] : [actions.slice(0, cut), actions.slice(cut)];
+  return cut === 0 || cut === actions.length
+    ? [actions]
+    : [actions.slice(0, cut), actions.slice(cut)];
 }
 
 /** A Material text button that opens a Material 3 Expressive menu anchored to it. */
 export function MenuButton({ label, systemImage, actions }: MenuButtonProps) {
   const m = useMaterial();
   const [open, setOpen] = useState(false);
-  const icon = useMaterialIcon(systemImage ? materialSymbol(systemImage) : undefined, 18);
+  const icon = useMaterialIcon(
+    systemImage ? materialSymbol(systemImage) : undefined,
+    18,
+  );
   const groups = grouped(actions);
   return (
     <NativeHost matchContents>
@@ -45,7 +50,11 @@ export function MenuButton({ label, systemImage, actions }: MenuButtonProps) {
           {icon ? <Spacer modifiers={[width(8)]} /> : null}
           <Text>{label}</Text>
         </TextButton>
-        <DropdownMenuPopup expanded={open} onDismissRequest={() => setOpen(false)} properties={POPUP}>
+        <DropdownMenuPopup
+          expanded={open}
+          onDismissRequest={() => setOpen(false)}
+          properties={POPUP}
+        >
           {groups.map((group, g) => (
             <Fragment key={g}>
               {g > 0 ? <Spacer modifiers={[height(GROUP_GAP)]} /> : null}
@@ -54,7 +63,9 @@ export function MenuButton({ label, systemImage, actions }: MenuButtonProps) {
                   <DropdownMenuItem
                     key={a.label}
                     shape={{ index: i, count: group.length }}
-                    elementColors={a.destructive && m ? { textColor: m.error } : undefined}
+                    elementColors={
+                      a.destructive && m ? { textColor: m.error } : undefined
+                    }
                     onClick={() => {
                       setOpen(false);
                       a.onPress();
@@ -73,6 +84,5 @@ export function MenuButton({ label, systemImage, actions }: MenuButtonProps) {
     </NativeHost>
   );
 }
-
 
 /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
