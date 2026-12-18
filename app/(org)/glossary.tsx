@@ -5,21 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
-import {
-    Badge,
-    Banner,
-    Body,
-    Btn,
-    Card,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    Screen,
-    Sheet,
-    SkeletonRows,
-} from "@/features/ui";
+import { Badge, Banner, Body, Btn, Card, confirm, EmptyState, ErrorBox, Field, icons, Screen, Sheet, SkeletonRows } from "@/features/ui";
 import { api, qk, type GlossaryTerm } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
 import { splitList } from "@/lib/roles";
@@ -37,11 +23,7 @@ export default function GlossaryScreen() {
   const [definition, setDefinition] = useState("");
   const [synonyms, setSynonyms] = useState("");
 
-  const glossary = useQuery({
-    queryKey: qk.glossary(orgId),
-    queryFn: () => api.glossary(orgId),
-    enabled: !!orgId,
-  });
+  const glossary = useQuery({ queryKey: qk.glossary(orgId), queryFn: () => api.glossary(orgId), enabled: !!orgId });
 
   useEffect(() => {
     if (!open) return;
@@ -58,25 +40,16 @@ export default function GlossaryScreen() {
       (item) =>
         item.term.toLowerCase().includes(needle) ||
         item.definition.toLowerCase().includes(needle) ||
-        item.synonyms?.some((synonym) =>
-          synonym.toLowerCase().includes(needle),
-        ),
+        item.synonyms?.some((synonym) => synonym.toLowerCase().includes(needle)),
     );
   }, [glossary.data, search]);
 
-  const refresh = () =>
-    void queryClient.invalidateQueries({ queryKey: qk.glossary(orgId) });
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: qk.glossary(orgId) });
 
   const save = useMutation({
     mutationFn: () => {
-      const body = {
-        term: term.trim(),
-        definition: definition.trim(),
-        synonyms: splitList(synonyms),
-      };
-      return editing
-        ? api.updateTerm(orgId, editing.id, body)
-        : api.createTerm(orgId, body);
+      const body = { term: term.trim(), definition: definition.trim(), synonyms: splitList(synonyms) };
+      return editing ? api.updateTerm(orgId, editing.id, body) : api.createTerm(orgId, body);
     },
     onSuccess: () => {
       refresh();
@@ -95,13 +68,7 @@ export default function GlossaryScreen() {
   });
 
   const askDelete = async (item: GlossaryTerm) => {
-    const confirmed = await confirm({
-      title: t("Delete"),
-      message: item.term,
-      confirmLabel: t("Delete"),
-      cancelLabel: t("Cancel"),
-      destructive: true,
-    });
+    const confirmed = await confirm({ title: t("Delete"), message: item.term, confirmLabel: t("Delete"), cancelLabel: t("Cancel"), destructive: true });
     if (confirmed) remove.mutate(item.id);
   };
 
@@ -114,14 +81,8 @@ export default function GlossaryScreen() {
     <>
       <Screen<GlossaryTerm>
         title={t("Glossary")}
-        description={t(
-          "Business vocabulary the LLM uses to interpret questions.",
-        )}
-        actions={
-          canEdit
-            ? [{ icon: icons.plus, label: t("Add term"), onPress: startCreate }]
-            : []
-        }
+        description={t("Business vocabulary the LLM uses to interpret questions.")}
+        actions={canEdit ? [{ icon: icons.plus, label: t("Add term"), onPress: startCreate }] : []}
         refreshing={glossary.isRefetching}
         onRefresh={() => void glossary.refetch()}
         list={{
@@ -129,9 +90,7 @@ export default function GlossaryScreen() {
           keyExtractor: (item) => item.id,
           renderItem: (item) => (
             <Card>
-              <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                {item.term}
-              </Text>
+              <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">{item.term}</Text>
               <Body>{item.definition}</Body>
               {item.synonyms?.length ? (
                 <View className="flex-row flex-wrap gap-stack">
@@ -142,23 +101,8 @@ export default function GlossaryScreen() {
               ) : null}
               {canEdit ? (
                 <View className="flex-row flex-wrap gap-stack">
-                  <Btn
-                    small
-                    variant="secondary"
-                    label={t("Edit")}
-                    icon={icons.edit}
-                    onPress={() => {
-                      setEditing(item);
-                      setOpen(true);
-                    }}
-                  />
-                  <Btn
-                    small
-                    variant="ghost"
-                    label={t("Delete")}
-                    icon={icons.trash}
-                    onPress={() => void askDelete(item)}
-                  />
+                  <Btn small variant="secondary" label={t("Edit")} icon={icons.edit} onPress={() => { setEditing(item); setOpen(true); }} />
+                  <Btn small variant="ghost" label={t("Delete")} icon={icons.trash} onPress={() => void askDelete(item)} />
                 </View>
               ) : null}
             </Card>
@@ -169,75 +113,27 @@ export default function GlossaryScreen() {
             <EmptyState
               icon={icons.book}
               title={t("No glossary terms")}
-              hint={t(
-                "Define the business terms your teams use so answers stay consistent.",
-              )}
-              action={
-                canEdit ? (
-                  <Btn
-                    label={t("Add term")}
-                    icon={icons.plus}
-                    onPress={startCreate}
-                  />
-                ) : undefined
-              }
+              hint={t("Define the business terms your teams use so answers stay consistent.")}
+              action={canEdit ? <Btn label={t("Add term")} icon={icons.plus} onPress={startCreate} /> : undefined}
             />
           ),
         }}
       >
-        {glossary.error ? (
-          <ErrorBox
-            message={errorMessage(glossary.error)}
-            retryLabel={t("Retry")}
-            onRetry={() => void glossary.refetch()}
-          />
-        ) : null}
-        <Field
-          label={t("Search")}
-          value={search}
-          onChangeText={setSearch}
-          placeholder={t("Search terms, definitions or synonyms")}
-          returnKeyType="search"
-        />
+        {glossary.error ? <ErrorBox message={errorMessage(glossary.error)} retryLabel={t("Retry")} onRetry={() => void glossary.refetch()} /> : null}
+        <Field label={t("Search")} value={search} onChangeText={setSearch} placeholder={t("Search terms, definitions or synonyms")} returnKeyType="search" />
       </Screen>
 
       <Sheet
         visible={open}
         title={editing ? t("Edit term") : t("Add term")}
         onClose={() => setOpen(false)}
-        footer={
-          <Btn
-            label={editing ? t("Save") : t("Create")}
-            loading={save.isPending}
-            disabled={!term.trim() || !definition.trim()}
-            onPress={() => save.mutate()}
-          />
-        }
+        footer={<Btn label={editing ? t("Save") : t("Create")} loading={save.isPending} disabled={!term.trim() || !definition.trim()} onPress={() => save.mutate()} />}
       >
-        {save.error ? (
-          <Banner tone="error">{errorMessage(save.error)}</Banner>
-        ) : null}
-        <Field
-          label={t("Term")}
-          value={term}
-          onChangeText={setTerm}
-          autoCapitalize="sentences"
-        />
-        <Field
-          label={t("Definition")}
-          value={definition}
-          onChangeText={setDefinition}
-          area
-          autoCapitalize="sentences"
-        />
-        <Field
-          label={t("Synonyms")}
-          value={synonyms}
-          onChangeText={setSynonyms}
-          hint={t("Comma-separated")}
-        />
+        {save.error ? <Banner tone="error">{errorMessage(save.error)}</Banner> : null}
+        <Field label={t("Term")} value={term} onChangeText={setTerm} autoCapitalize="sentences" />
+        <Field label={t("Definition")} value={definition} onChangeText={setDefinition} area autoCapitalize="sentences" />
+        <Field label={t("Synonyms")} value={synonyms} onChangeText={setSynonyms} hint={t("Comma-separated")} />
       </Sheet>
     </>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

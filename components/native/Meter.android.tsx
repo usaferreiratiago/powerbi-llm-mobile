@@ -1,25 +1,17 @@
 import {
-    Box,
-    CircularProgressIndicator,
-    Text as ComposeText,
-    LinearProgressIndicator,
-    LinearWavyProgressIndicator,
-    Row,
+  Box,
+  CircularProgressIndicator,
+  LinearProgressIndicator,
+  LinearWavyProgressIndicator,
+  Row,
+  Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
-import {
-    align,
-    fillMaxSize,
-    fillMaxWidth,
-    height,
-    rotate,
-    size,
-    width,
-} from "@expo/ui/jetpack-compose/modifiers";
+import { align, fillMaxSize, fillMaxWidth, height, rotate, size, width } from "@expo/ui/jetpack-compose/modifiers";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 
-import { useMaterial } from "@/lib/material";
 import { tempo, useReduceMotion } from "@/lib/motion";
+import { useMaterial } from "@/lib/material";
 import { useAppColorScheme, useThemeColors } from "@/lib/theme";
 
 import { NativeHost } from "./NativeHost";
@@ -84,87 +76,40 @@ export function Meter({
   const dark = useAppColorScheme() === "dark";
   const reduce = useReduceMotion();
   const tone = color ?? c.primary;
-  const track = /^#[0-9a-f]{6}$/i.test(tone)
-    ? tone + (dark ? "47" : "2e")
-    : m?.secondaryContainer;
+  const track = /^#[0-9a-f]{6}$/i.test(tone) ? tone + (dark ? "47" : "2e") : m?.secondaryContainer;
 
-  const span = timer
-    ? Math.max(1, timer.to.getTime() - timer.from.getTime())
-    : 0;
+  const span = timer ? Math.max(1, timer.to.getTime() - timer.from.getTime()) : 0;
   // Fine enough that a short timer drains smoothly, at most once a second for long ones.
-  const now = useNow(
-    timer ? Math.min(1000, Math.max(100, Math.round(span / 400))) : "hour",
-  );
-  const left = timer
-    ? Math.min(Math.max(timer.to.getTime() - now.getTime(), 0), span)
-    : 0;
+  const now = useNow(timer ? Math.min(1000, Math.max(100, Math.round(span / 400))) : "hour");
+  const left = timer ? Math.min(Math.max(timer.to.getTime() - now.getTime(), 0), span) : 0;
 
   const clamped = Math.min(Math.max(value, min), max);
-  const share = timer
-    ? left / span
-    : max > min
-      ? (clamped - min) / (max - min)
-      : 0;
+  const share = timer ? left / span : max > min ? (clamped - min) / (max - min) : 0;
   const drawn = useEased(share, reduce || Boolean(timer));
-  const shown =
-    valueText ?? (timer ? clock(left) : `${Math.round(share * 100)}%`);
+  const shown = valueText ?? (timer ? clock(left) : `${Math.round(share * 100)}%`);
   const a11y = {
     accessible: true,
     accessibilityRole: "progressbar",
     accessibilityLabel: label,
-    accessibilityValue: {
-      min: 0,
-      max: 100,
-      now: Math.round(share * 100),
-      text: shown,
-    },
+    accessibilityValue: { min: 0, max: 100, now: Math.round(share * 100), text: shown },
   } as const;
-  const quiet = {
-    fontSize: 12,
-    lineHeight: 16,
-    color: c.mutedForeground,
-    fontVariant: ["tabular-nums"],
-  } as const;
+  const quiet = { fontSize: 12, lineHeight: 16, color: c.mutedForeground, fontVariant: ["tabular-nums"] } as const;
 
   if (kind === "bar" || kind === "capacity") {
     return (
       <View {...a11y} style={{ gap: 8, width: "100%" }}>
         {bare ? null : (
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              gap: 12,
-            }}
-          >
-            <Text
-              style={{
-                flexShrink: 1,
-                fontSize: 14,
-                lineHeight: 20,
-                fontWeight: "500",
-                color: c.foreground,
-              }}
-            >
+          <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+            <Text style={{ flexShrink: 1, fontSize: 14, lineHeight: 20, fontWeight: "500", color: c.foreground }}>
               {label}
             </Text>
-            <Text
-              style={{
-                fontSize: 14,
-                lineHeight: 20,
-                color: c.mutedForeground,
-                fontVariant: ["tabular-nums"],
-              }}
-            >
+            <Text style={{ fontSize: 14, lineHeight: 20, color: c.mutedForeground, fontVariant: ["tabular-nums"] }}>
               {kind === "capacity" ? (ringText ?? shown) : shown}
             </Text>
           </View>
         )}
         <View importantForAccessibility="no-hide-descendants">
-          <NativeHost
-            matchContents={{ vertical: true }}
-            style={{ width: "100%" }}
-          >
+          <NativeHost matchContents={{ vertical: true }} style={{ width: "100%" }}>
             {timer && kind === "bar" ? (
               <LinearWavyProgressIndicator
                 progress={drawn}
@@ -178,18 +123,13 @@ export function Meter({
                 progress={drawn}
                 color={tone}
                 trackColor={track}
-                modifiers={[
-                  fillMaxWidth(),
-                  height(kind === "capacity" ? 12 : 4),
-                ]}
+                modifiers={[fillMaxWidth(), height(kind === "capacity" ? 12 : 4)]}
               />
             )}
           </NativeHost>
         </View>
         {kind === "capacity" && (minLabel || maxLabel) ? (
-          <View
-            style={{ flexDirection: "row", justifyContent: "space-between" }}
-          >
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
             <Text style={quiet}>{minLabel}</Text>
             <Text style={quiet}>{maxLabel}</Text>
           </View>
@@ -204,10 +144,7 @@ export function Meter({
     <View {...a11y} style={{ alignSelf: "flex-start" }}>
       <View importantForAccessibility="no-hide-descendants">
         <NativeHost matchContents>
-          <Box
-            contentAlignment="center"
-            modifiers={[size(RING.size, RING.size)]}
-          >
+          <Box contentAlignment="center" modifiers={[size(RING.size, RING.size)]}>
             {open ? (
               <CircularProgressIndicator
                 progress={ARC}
@@ -226,29 +163,15 @@ export function Meter({
               gapSize={open ? 0 : undefined}
               modifiers={ring}
             />
-            <ComposeText
-              color={c.foreground}
-              maxLines={1}
-              overflow="ellipsis"
-              style={{ typography: "titleSmall" }}
-            >
+            <ComposeText color={c.foreground} maxLines={1} overflow="ellipsis" style={{ typography: "titleSmall" }}>
               {ringText ?? shown}
             </ComposeText>
             {open && (minLabel || maxLabel) ? (
-              <Row
-                horizontalArrangement="spaceBetween"
-                modifiers={[align("bottomCenter"), width(28)]}
-              >
-                <ComposeText
-                  color={c.mutedForeground}
-                  style={{ typography: "labelSmall" }}
-                >
+              <Row horizontalArrangement="spaceBetween" modifiers={[align("bottomCenter"), width(28)]}>
+                <ComposeText color={c.mutedForeground} style={{ typography: "labelSmall" }}>
                   {minLabel ?? ""}
                 </ComposeText>
-                <ComposeText
-                  color={c.mutedForeground}
-                  style={{ typography: "labelSmall" }}
-                >
+                <ComposeText color={c.mutedForeground} style={{ typography: "labelSmall" }}>
                   {maxLabel ?? ""}
                 </ComposeText>
               </Row>
@@ -259,4 +182,3 @@ export function Meter({
     </View>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

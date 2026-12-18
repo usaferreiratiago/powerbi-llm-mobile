@@ -15,23 +15,17 @@ async function toFile(photo: PhotoSource): Promise<File> {
  * Opens local photos in the system viewer (QuickLook) at `index`: pinch and double-tap zoom, swipe between photos,
  * share, swipe down to close. Resolves false when it cannot show them (web, remote URLs, a missing file).
  */
-export async function previewPhotos(
-  photos: readonly PhotoSource[],
-  index = 0,
-): Promise<boolean> {
+export async function previewPhotos(photos: readonly PhotoSource[], index = 0): Promise<boolean> {
   if (Platform.OS === "web" || photos.length === 0) return false;
   try {
     const files = await Promise.all(photos.map(toFile));
     // Android's viewer takes one file.
     const shown = Platform.OS === "ios" ? files : [files[index] ?? files[0]];
     if (!(await File.canPreview(shown))) return false;
-    await File.preview(shown, {
-      initialIndex: Platform.OS === "ios" ? index : 0,
-    });
+    await File.preview(shown, { initialIndex: Platform.OS === "ios" ? index : 0 });
     return true;
   } catch {
     return false;
   }
 }
 
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

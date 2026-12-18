@@ -1,12 +1,4 @@
-import {
-    Box,
-    DropdownMenuGroup,
-    DropdownMenuItem,
-    DropdownMenuPopup,
-    Icon,
-    Spacer,
-    Text,
-} from "@expo/ui/jetpack-compose";
+import { Box, DropdownMenuGroup, DropdownMenuItem, DropdownMenuPopup, Icon, Spacer, Text } from "@expo/ui/jetpack-compose";
 import { fillMaxSize, height } from "@expo/ui/jetpack-compose/modifiers";
 import type { SFSymbol } from "expo-symbols";
 import { Fragment, useState } from "react";
@@ -26,9 +18,7 @@ const POPUP = { clippingEnabled: false };
 function grouped(items: AnchoredMenuItem[]): AnchoredMenuItem[][] {
   let cut = items.length;
   while (cut > 0 && items[cut - 1]?.destructive) cut--;
-  return cut === 0 || cut === items.length
-    ? [items]
-    : [items.slice(0, cut), items.slice(cut)];
+  return cut === 0 || cut === items.length ? [items] : [items.slice(0, cut), items.slice(cut)];
 }
 
 /**
@@ -44,11 +34,7 @@ export function AnchoredMenu({ open, onClose, items }: AnchoredMenuProps) {
   return (
     <NativeHost pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Box modifiers={[fillMaxSize()]}>
-        <DropdownMenuPopup
-          expanded={open}
-          onDismissRequest={onClose}
-          properties={POPUP}
-        >
+        <DropdownMenuPopup expanded={open} onDismissRequest={onClose} properties={POPUP}>
           {groups.map((group, g) => (
             <Fragment key={g}>
               {g > 0 ? <Spacer modifiers={[height(2)]} /> : null}
@@ -57,11 +43,7 @@ export function AnchoredMenu({ open, onClose, items }: AnchoredMenuProps) {
                   <DropdownMenuItem
                     key={item.label}
                     shape={{ index: i, count: group.length }}
-                    elementColors={
-                      item.destructive && m
-                        ? { textColor: m.error, leadingIconColor: m.error }
-                        : undefined
-                    }
+                    elementColors={item.destructive && m ? { textColor: m.error, leadingIconColor: m.error } : undefined}
                     onClick={() => {
                       onClose();
                       item.onPress();
@@ -91,4 +73,3 @@ function ItemIcon({ sf }: { sf: SFSymbol }) {
     </DropdownMenuItem.LeadingIcon>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

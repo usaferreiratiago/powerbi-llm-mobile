@@ -8,41 +8,28 @@ export function tick() {
     return;
   }
   // Segment_Frequent_Tick needs API 34 and rejects below it.
-  Haptics.performAndroidHapticsAsync(
-    Haptics.AndroidHaptics.Segment_Frequent_Tick,
-  ).catch(() =>
-    Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick).catch(
-      () => {},
-    ),
+  Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Segment_Frequent_Tick).catch(() =>
+    Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick).catch(() => {}),
   );
 }
 
 /** A goal reached, once. */
 export function success() {
   if (Platform.OS === "android") {
-    Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(
-      () => {},
-    );
+    Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm).catch(() => {});
     return;
   }
-  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
-    () => {},
-  );
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
 }
 
 /** A light knock: a thrown card landing, an object set down. */
 export function impact() {
   if (Platform.OS === "android") {
     // Gesture_End needs API 30 and rejects below it.
-    Haptics.performAndroidHapticsAsync(
-      Haptics.AndroidHaptics.Gesture_End,
-    ).catch(() =>
-      Haptics.performAndroidHapticsAsync(
-        Haptics.AndroidHaptics.Context_Click,
-      ).catch(() => {}),
+    Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Gesture_End).catch(() =>
+      Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Context_Click).catch(() => {}),
     );
     return;
   }
   Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

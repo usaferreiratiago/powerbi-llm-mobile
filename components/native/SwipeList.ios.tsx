@@ -1,29 +1,19 @@
+import { Button, List, NavigationStack, RNHostView, Section, SwipeActions, Text, Toolbar, ToolbarItem } from "@expo/ui/swift-ui";
 import {
-    Button,
-    List,
-    NavigationStack,
-    RNHostView,
-    Section,
-    SwipeActions,
-    Text,
-    Toolbar,
-    ToolbarItem,
-} from "@expo/ui/swift-ui";
-import {
-    background,
-    environment,
-    font,
-    foregroundStyle,
-    listRowBackground,
-    listRowSeparatorTint,
-    listStyle,
-    navigationBarTitleDisplayMode,
-    navigationTitle,
-    scrollContentBackground,
-    tint,
+  background,
+  environment,
+  font,
+  foregroundStyle,
+  listRowBackground,
+  listRowSeparatorTint,
+  listStyle,
+  navigationBarTitleDisplayMode,
+  navigationTitle,
+  scrollContentBackground,
+  tint,
 } from "@expo/ui/swift-ui/modifiers";
-import { View } from "react-native";
 import type { SFSymbol } from "sf-symbols-typescript";
+import { View } from "react-native";
 
 import { useThemeColors } from "@/lib/theme";
 
@@ -52,15 +42,7 @@ export function SwipeList<T>({
 }: SwipeListProps<T>) {
   const c = useThemeColors();
   const end: SwipeAction<T>[] = onDelete
-    ? [
-        {
-          label: deleteLabel,
-          systemImage: "trash",
-          destructive: true,
-          onPress: onDelete,
-        },
-        ...trailing,
-      ]
+    ? [{ label: deleteLabel, systemImage: "trash", destructive: true, onPress: onDelete }, ...trailing]
     : trailing;
   const button = (item: T) => (a: SwipeAction<T>) => (
     <Button
@@ -70,98 +52,57 @@ export function SwipeList<T>({
       role={a.destructive ? "destructive" : "default"}
       onPress={() => a.onPress(item)}
       // The Host's tint would otherwise paint a destructive button in the app's accent instead of red.
-      modifiers={[
-        tint(a.tint ?? (a.destructive ? c.destructive : c.mutedForeground)),
-      ]}
+      modifiers={[tint(a.tint ?? (a.destructive ? c.destructive : c.mutedForeground))]}
     />
   );
   const list = (
-    <List
-      modifiers={[
-        listStyle("insetGrouped"),
-        scrollContentBackground("hidden"),
-        background(c.background),
-        environment("editMode", editing ? "active" : "inactive"),
-        ...(screenTitle
-          ? [
-              navigationTitle(screenTitle),
-              navigationBarTitleDisplayMode("large"),
-            ]
-          : []),
-      ]}
-    >
-      <Section
-        title={title}
-        footer={
-          footer ? (
-            <Text
-              modifiers={[
-                font({ size: 13 }),
-                foregroundStyle(c.mutedForeground),
-              ]}
-            >
-              {footer}
-            </Text>
-          ) : undefined
-        }
+      <List
+        modifiers={[
+          listStyle("insetGrouped"),
+          scrollContentBackground("hidden"),
+          background(c.background),
+          environment("editMode", editing ? "active" : "inactive"),
+          ...(screenTitle ? [navigationTitle(screenTitle), navigationBarTitleDisplayMode("large")] : []),
+        ]}
       >
-        <List.ForEach
-          data={data}
-          keyExtractor={keyExtractor}
-          recycling={false}
-          onDelete={
-            onDelete
-              ? (indices) =>
-                  indices
-                    .map((i) => data[i])
-                    .forEach((item) => item !== undefined && onDelete(item))
-              : undefined
-          }
-          onMove={
-            onMove
-              ? (from, to) => from.forEach((i) => onMove(i, to))
-              : undefined
-          }
+        <Section
+          title={title}
+          footer={footer ? <Text modifiers={[font({ size: 13 }), foregroundStyle(c.mutedForeground)]}>{footer}</Text> : undefined}
         >
-          {({ item }) => (
-            <SwipeActions
-              modifiers={[
-                listRowBackground(c.card),
-                listRowSeparatorTint(c.border),
-              ]}
-            >
-              <RNHostView matchContents={{ vertical: true }}>
-                <View
-                  accessible
-                  accessibilityLabel={rowLabel?.(item)}
-                  accessibilityActions={[...end, ...leading].map((a) => ({
-                    name: a.label,
-                    label: a.label,
-                  }))}
-                  onAccessibilityAction={(e) =>
-                    [...end, ...leading]
-                      .find((a) => a.label === e.nativeEvent.actionName)
-                      ?.onPress(item)
-                  }
-                >
-                  {renderRow(item)}
-                </View>
-              </RNHostView>
-              {end.length > 0 ? (
-                <SwipeActions.Actions edge="trailing" allowsFullSwipe>
-                  {end.map(button(item))}
-                </SwipeActions.Actions>
-              ) : null}
-              {leading.length > 0 ? (
-                <SwipeActions.Actions edge="leading" allowsFullSwipe>
-                  {leading.map(button(item))}
-                </SwipeActions.Actions>
-              ) : null}
-            </SwipeActions>
-          )}
-        </List.ForEach>
-      </Section>
-    </List>
+          <List.ForEach
+            data={data}
+            keyExtractor={keyExtractor}
+            recycling={false}
+            onDelete={onDelete ? (indices) => indices.map((i) => data[i]).forEach((item) => item !== undefined && onDelete(item)) : undefined}
+            onMove={onMove ? (from, to) => from.forEach((i) => onMove(i, to)) : undefined}
+          >
+            {({ item }) => (
+              <SwipeActions modifiers={[listRowBackground(c.card), listRowSeparatorTint(c.border)]}>
+                <RNHostView matchContents={{ vertical: true }}>
+                  <View
+                    accessible
+                    accessibilityLabel={rowLabel?.(item)}
+                    accessibilityActions={[...end, ...leading].map((a) => ({ name: a.label, label: a.label }))}
+                    onAccessibilityAction={(e) => [...end, ...leading].find((a) => a.label === e.nativeEvent.actionName)?.onPress(item)}
+                  >
+                    {renderRow(item)}
+                  </View>
+                </RNHostView>
+                {end.length > 0 ? (
+                  <SwipeActions.Actions edge="trailing" allowsFullSwipe>
+                    {end.map(button(item))}
+                  </SwipeActions.Actions>
+                ) : null}
+                {leading.length > 0 ? (
+                  <SwipeActions.Actions edge="leading" allowsFullSwipe>
+                    {leading.map(button(item))}
+                  </SwipeActions.Actions>
+                ) : null}
+              </SwipeActions>
+            )}
+          </List.ForEach>
+        </Section>
+      </List>
   );
   if (!screenTitle) return <NativeHost style={{ flex: 1 }}>{list}</NativeHost>;
   // The router's large title cannot see a SwiftUI List scroll, so this screen's bar is SwiftUI's own.
@@ -173,10 +114,7 @@ export function SwipeList<T>({
           {screenAction ? (
             <Toolbar.Content>
               <ToolbarItem placement="topBarTrailing">
-                <Button
-                  label={screenAction.label}
-                  onPress={screenAction.onPress}
-                />
+                <Button label={screenAction.label} onPress={screenAction.onPress} />
               </ToolbarItem>
             </Toolbar.Content>
           ) : null}
@@ -185,4 +123,3 @@ export function SwipeList<T>({
     </NativeHost>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

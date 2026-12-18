@@ -14,16 +14,7 @@ import { useMaterialIcon } from "./useMaterialIcon";
  *
  * Material has no stepper; TalkBack reads the row as one adjustable element, so the buttons stay out of its order.
  */
-export function Stepper({
-  label,
-  detail,
-  value,
-  min = 0,
-  max = 99,
-  step = 1,
-  onChange,
-  format = String,
-}: StepperProps) {
+export function Stepper({ label, detail, value, min = 0, max = 99, step = 1, onChange, format = String }: StepperProps) {
   const c = useThemeColors();
   const remove = useMaterialIcon("remove");
   const add = useMaterialIcon("add");
@@ -41,43 +32,21 @@ export function Stepper({
       accessibilityLabel={label}
       accessibilityValue={{ text: shown }}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-      onAccessibilityAction={(e) =>
-        set(value + (e.nativeEvent.actionName === "increment" ? step : -step))
-      }
+      onAccessibilityAction={(e) => set(value + (e.nativeEvent.actionName === "increment" ? step : -step))}
       style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
     >
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 16, lineHeight: 24, color: c.foreground }}>
-          {label}
-        </Text>
-        {detail ? (
-          <Text
-            style={{ fontSize: 14, lineHeight: 20, color: c.mutedForeground }}
-          >
-            {detail}
-          </Text>
-        ) : null}
+        <Text style={{ fontSize: 16, lineHeight: 24, color: c.foreground }}>{label}</Text>
+        {detail ? <Text style={{ fontSize: 14, lineHeight: 20, color: c.mutedForeground }}>{detail}</Text> : null}
       </View>
-      <RollingNumber
-        value={value}
-        format={format}
-        size={16}
-        weight="medium"
-        color={c.foreground}
-      />
+      <RollingNumber value={value} format={format} size={16} weight="medium" color={c.foreground} />
       <View importantForAccessibility="no-hide-descendants">
         <NativeHost matchContents>
           <Row verticalAlignment="center">
-            <FilledTonalIconButton
-              enabled={value > min}
-              onClick={() => set(value - step)}
-            >
+            <FilledTonalIconButton enabled={value > min} onClick={() => set(value - step)}>
               {remove ? <Icon source={remove} size={24} /> : null}
             </FilledTonalIconButton>
-            <FilledTonalIconButton
-              enabled={value < max}
-              onClick={() => set(value + step)}
-            >
+            <FilledTonalIconButton enabled={value < max} onClick={() => set(value + step)}>
               {add ? <Icon source={add} size={24} /> : null}
             </FilledTonalIconButton>
           </Row>
@@ -86,4 +55,3 @@ export function Stepper({
     </View>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

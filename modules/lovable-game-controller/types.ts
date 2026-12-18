@@ -27,12 +27,7 @@ export const BUTTONS: readonly ButtonName[] = [
   "buttonMenu",
   "buttonOptions",
 ];
-export const SOURCES: readonly PadSource[] = [
-  "none",
-  "virtual",
-  "touch",
-  "physical",
-];
+export const SOURCES: readonly PadSource[] = ["none", "virtual", "touch", "physical"];
 
 /** Indexes into `readPad()`. Sticks are -1…1 with y up; times are native seconds (`now()`). */
 export const PAD = {
@@ -51,25 +46,10 @@ export const PAD = {
   sequence: 20,
 } as const;
 
-export type StickEvent = {
-  element: StickName;
-  x: number;
-  y: number;
-  t: number;
-};
-export type ButtonEvent = {
-  element: ButtonName;
-  pressed: boolean;
-  value: number;
-  t: number;
-};
+export type StickEvent = { element: StickName; x: number; y: number; t: number };
+export type ButtonEvent = { element: ButtonName; pressed: boolean; value: number; t: number };
 
-export type Availability = {
-  virtual: boolean;
-  touch: boolean;
-  touchReason?: string;
-  physicalConnected: boolean;
-};
+export type Availability = { virtual: boolean; touch: boolean; touchReason?: string; physicalConnected: boolean };
 export type ControllerInfo = {
   vendorName: string;
   productCategory: string;
@@ -77,4 +57,3 @@ export type ControllerInfo = {
   extendedGamepad: boolean;
   elements: string[];
 };
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

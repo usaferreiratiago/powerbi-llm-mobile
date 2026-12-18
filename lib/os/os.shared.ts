@@ -31,10 +31,7 @@ export function deliverAction(invocation: ActionInvocation) {
     return;
   }
   for (const handler of handlers) {
-    handler(invocation.id, {
-      source: invocation.source,
-      value: invocation.value,
-    });
+    handler(invocation.id, { source: invocation.source, value: invocation.value });
   }
 }
 
@@ -42,10 +39,7 @@ export function deliverAction(invocation: ActionInvocation) {
 export function onOSAction(handler: OSActionHandler): () => void {
   handlers.add(handler);
   for (const invocation of waiting.splice(0)) {
-    handler(invocation.id, {
-      source: invocation.source,
-      value: invocation.value,
-    });
+    handler(invocation.id, { source: invocation.source, value: invocation.value });
   }
   return () => {
     handlers.delete(handler);
@@ -58,4 +52,3 @@ export function useOSAction(handler: OSActionHandler) {
   latest.current = handler;
   useEffect(() => onOSAction((id, context) => latest.current(id, context)), []);
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

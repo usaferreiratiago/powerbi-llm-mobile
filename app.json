@@ -4,10 +4,14 @@
     "slug": "pfdd4217cf8ba41afa8e86ffbbf104589",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/ledger-mark.svg",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "pfdd4217cf8ba41afa8e86ffbbf104589",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,

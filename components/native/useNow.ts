@@ -10,12 +10,7 @@ function nextBoundary(t: number, granularity: Granularity): number {
     d.setMinutes(60, 0, 0);
     return d.getTime();
   }
-  const ms =
-    granularity === "second"
-      ? 1000
-      : granularity === "minute"
-        ? 60_000
-        : granularity;
+  const ms = granularity === "second" ? 1000 : granularity === "minute" ? 60_000 : granularity;
   return t - (t % ms) + ms;
 }
 
@@ -30,12 +25,7 @@ export function useNow(granularity: Granularity = "minute"): Date {
     const sync = () => {
       clearTimeout(timer);
       const t = Date.now();
-      setNow((prev) =>
-        nextBoundary(prev.getTime(), granularity) ===
-        nextBoundary(t, granularity)
-          ? prev
-          : new Date(t),
-      );
+      setNow((prev) => (nextBoundary(prev.getTime(), granularity) === nextBoundary(t, granularity) ? prev : new Date(t)));
       // A few ms past the boundary, so the new value is already on the other side of it.
       timer = setTimeout(sync, nextBoundary(t, granularity) - t + 5);
     };
@@ -83,4 +73,3 @@ export function useAtTime(at: Date | undefined, run: (() => void) | undefined) {
     };
   }, [when]);
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

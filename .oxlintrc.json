@@ -113,12 +113,5 @@
       }
     }
   ],
-  "ignorePatterns": [
-    "node_modules",
-    "dist",
-    ".expo",
-    ".oj-cache",
-    "ios",
-    "android"
-  ]
+  "ignorePatterns": ["node_modules", "dist", ".expo", ".oj-cache", "ios", "android"]
 }

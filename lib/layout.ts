@@ -10,24 +10,15 @@ export const READABLE_WIDTH = 640;
  * into a scroll view's `contentContainerStyle` (or a screen's content view); grounds, scenes and full-bleed art stay
  * outside it and run edge to edge.
  */
-export const readable: ViewStyle = {
-  width: "100%",
-  maxWidth: READABLE_WIDTH,
-  alignSelf: "center",
-};
+export const readable: ViewStyle = { width: "100%", maxWidth: READABLE_WIDTH, alignSelf: "center" };
 
 /**
  * How many columns of at least `minWidth` fit the window, for grids that should grow on wide screens
  * (`numColumns={columns}`, `key={columns}` on a FlatList). `width` is each column's width inside the page margins.
  */
-export function useColumns(
-  minWidth: number,
-  gap: number = space.item,
-  margin: number = space.margin,
-) {
+export function useColumns(minWidth: number, gap: number = space.item, margin: number = space.margin) {
   const { width } = useWindowDimensions();
   const inner = width - margin * 2;
   const columns = Math.max(1, Math.floor((inner + gap) / (minWidth + gap)));
   return { columns, width: (inner - gap * (columns - 1)) / columns };
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

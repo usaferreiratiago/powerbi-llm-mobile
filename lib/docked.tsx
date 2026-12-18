@@ -1,12 +1,5 @@
 import { useHeaderHeight } from "expo-router/react-navigation";
-import {
-    createContext,
-    forwardRef,
-    type ReactNode,
-    useContext,
-    useEffect,
-    useState,
-} from "react";
+import { createContext, forwardRef, type ReactNode, useContext, useEffect, useState } from "react";
 import { Animated, type LayoutChangeEvent, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -17,38 +10,21 @@ const INLINE_BAR = 54;
 const seeded = new WeakSet<Animated.Value>();
 
 /** Gives a scroll view's sticky headers the bar's bottom edge to dock at (on iOS 26 the scroll view runs under the bar). */
-export function DockUnderBar({
-  largeTitle = false,
-  children,
-}: {
-  largeTitle?: boolean;
-  children: ReactNode;
-}) {
+export function DockUnderBar({ largeTitle = false, children }: { largeTitle?: boolean; children: ReactNode }) {
   const header = useHeaderHeight();
   const { top } = useSafeAreaInsets();
   // Android's bar is opaque and the list starts below it, so rows dock at the list's own top there.
-  const value =
-    Platform.OS === "ios"
-      ? { dockAt: largeTitle ? top + INLINE_BAR : header, rest: -header }
-      : { dockAt: 0, rest: 0 };
+  const value = Platform.OS === "ios" ? { dockAt: largeTitle ? top + INLINE_BAR : header, rest: -header } : { dockAt: 0, rest: 0 };
   return <DockContext.Provider value={value}>{children}</DockContext.Provider>;
 }
 
-type Props = {
-  nextHeaderLayoutY?: number;
-  onLayout: (e: LayoutChangeEvent) => void;
-  scrollAnimatedValue: Animated.Value;
-  children?: ReactNode;
-};
+type Props = { nextHeaderLayoutY?: number; onLayout: (e: LayoutChangeEvent) => void; scrollAnimatedValue: Animated.Value; children?: ReactNode };
 
 /**
  * `StickyHeaderComponent` for a ScrollView: React Native's own sticky header, docked under the bar instead of at the
  * scroll view's top. It rides the native-driven scroll value, so it moves in the scroll's own frame and never wobbles.
  */
-export const DockedHeader = forwardRef<any, Props>(function DockedHeader(
-  { nextHeaderLayoutY, onLayout, scrollAnimatedValue, children },
-  ref,
-) {
+export const DockedHeader = forwardRef<any, Props>(function DockedHeader({ nextHeaderLayoutY, onLayout, scrollAnimatedValue, children }, ref) {
   const { dockAt, rest } = useContext(DockContext);
   const [layout, setLayout] = useState<{ y: number; h: number } | null>(null);
   // ScrollView reports the next sticky row's y through this ref method, not through the prop.
@@ -68,25 +44,15 @@ export const DockedHeader = forwardRef<any, Props>(function DockedHeader(
   let translateY: Animated.AnimatedInterpolation<number> | number = 0;
   if (layout) {
     const start = layout.y - dockAt;
-    const end =
-      nextY != null
-        ? Math.max(start + 1, nextY - layout.h - dockAt)
-        : start + 1e5;
-    translateY = scrollAnimatedValue.interpolate({
-      inputRange: [start, end],
-      outputRange: [0, end - start],
-      extrapolate: "clamp",
-    });
+    const end = nextY != null ? Math.max(start + 1, nextY - layout.h - dockAt) : start + 1e5;
+    translateY = scrollAnimatedValue.interpolate({ inputRange: [start, end], outputRange: [0, end - start], extrapolate: "clamp" });
   }
   return (
     <Animated.View
       ref={attach}
       collapsable={false}
       onLayout={(e) => {
-        setLayout({
-          y: e.nativeEvent.layout.y,
-          h: e.nativeEvent.layout.height,
-        });
+        setLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height });
         onLayout(e);
       }}
       style={{ zIndex: 10, transform: [{ translateY }] }}
@@ -95,5 +61,3 @@ export const DockedHeader = forwardRef<any, Props>(function DockedHeader(
     </Animated.View>
   );
 });
-
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

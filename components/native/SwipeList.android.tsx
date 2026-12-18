@@ -2,20 +2,15 @@ import * as Haptics from "expo-haptics";
 import { type SFSymbol, SymbolView } from "expo-symbols";
 import { type ReactElement, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import {
-    GestureDetector,
-    useCompetingGestures,
-    useLongPressGesture,
-    usePanGesture,
-} from "react-native-gesture-handler";
+import { GestureDetector, useCompetingGestures, useLongPressGesture, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
-    LinearTransition,
-    type SharedValue,
-    useAnimatedScrollHandler,
-    useAnimatedStyle,
-    useSharedValue,
-    withSpring,
-    withTiming,
+  type SharedValue,
+  LinearTransition,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
@@ -66,36 +61,18 @@ export function SwipeList<T>({
     offset.value = e.contentOffset.y;
   });
   const end: SwipeAction<T>[] = onDelete
-    ? [
-        {
-          label: deleteLabel,
-          systemImage: "trash",
-          destructive: true,
-          onPress: onDelete,
-        },
-        ...trailing,
-      ]
+    ? [{ label: deleteLabel, systemImage: "trash", destructive: true, onPress: onDelete }, ...trailing]
     : trailing;
   const actions = [...leading, ...end];
   const muted = m?.onSurfaceVariant ?? c.mutedForeground;
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
-      {screenTitle ? (
-        <ScreenBar
-          title={screenTitle}
-          action={screenAction}
-          offset={offset}
-          titleHeight={titleHeight}
-        />
-      ) : null}
+      {screenTitle ? <ScreenBar title={screenTitle} action={screenAction} offset={offset} titleHeight={titleHeight} /> : null}
       <Animated.ScrollView
         onScroll={onScroll}
         scrollEventThrottle={16}
         style={{ flex: 1 }}
-        contentContainerStyle={[
-          styles.content,
-          { paddingTop: screenTitle ? 0 : space.stack },
-        ]}
+        contentContainerStyle={[styles.content, { paddingTop: screenTitle ? 0 : space.stack }]}
       >
         {screenTitle ? (
           <Text
@@ -108,9 +85,7 @@ export function SwipeList<T>({
             {screenTitle}
           </Text>
         ) : null}
-        {title ? (
-          <Text style={[styles.section, { color: muted }]}>{title}</Text>
-        ) : null}
+        {title ? <Text style={[styles.section, { color: muted }]}>{title}</Text> : null}
         <View style={[styles.card, { backgroundColor: c.card }]}>
           {data.map((item, index) => (
             <Row
@@ -131,9 +106,7 @@ export function SwipeList<T>({
             </Row>
           ))}
         </View>
-        {footer ? (
-          <Text style={[styles.footer, { color: muted }]}>{footer}</Text>
-        ) : null}
+        {footer ? <Text style={[styles.footer, { color: muted }]}>{footer}</Text> : null}
       </Animated.ScrollView>
     </View>
   );
@@ -154,13 +127,7 @@ function ScreenBar({ title, action, offset, titleHeight }: ScreenBarProps) {
   const ink = m?.onSurface ?? c.foreground;
   const primary = m?.primary ?? c.primary;
   return (
-    <View
-      style={{
-        paddingTop: insets.top,
-        backgroundColor: c.background,
-        zIndex: 1,
-      }}
-    >
+    <View style={{ paddingTop: insets.top, backgroundColor: c.background, zIndex: 1 }}>
       <ScrollFill offset={offset} from={titleHeight} color={inkTint(ink)} />
       <View style={styles.bar}>
         {/* The large title in the list is the screen's heading; this copy only shows once it has scrolled away. */}
@@ -175,16 +142,10 @@ function ScreenBar({ title, action, offset, titleHeight }: ScreenBarProps) {
           <Pressable
             accessibilityRole="button"
             onPress={action.onPress}
-            android_ripple={{
-              color: `${primary.slice(0, 7)}1F`,
-              borderless: true,
-              radius: 32,
-            }}
+            android_ripple={{ color: `${primary.slice(0, 7)}1F`, borderless: true, radius: 32 }}
             style={styles.textButton}
           >
-            <Text style={[styles.textButtonLabel, { color: primary }]}>
-              {action.label}
-            </Text>
+            <Text style={[styles.textButtonLabel, { color: primary }]}>{action.label}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -207,20 +168,7 @@ type RowProps<T> = {
   children: ReactElement;
 };
 
-function Row<T>({
-  item,
-  index,
-  count,
-  start,
-  end,
-  actions,
-  onMove,
-  onDelete,
-  deleteLabel,
-  editing,
-  label,
-  children,
-}: RowProps<T>) {
+function Row<T>({ item, index, count, start, end, actions, onMove, onDelete, deleteLabel, editing, label, children }: RowProps<T>) {
   const c = useThemeColors();
   const m = useMaterial();
   const [menuAt, setMenuAt] = useState<"row" | "button" | null>(null);
@@ -252,11 +200,8 @@ function Row<T>({
       "worklet";
       const w = width.value;
       const allowed = e.translationX > 0 ? hasStart : hasEnd;
-      x.value = allowed
-        ? Math.max(-w, Math.min(w, e.translationX))
-        : rubberband(e.translationX, 48);
-      const now =
-        allowed && Math.abs(x.value) > w * COMMIT ? Math.sign(x.value) : 0;
+      x.value = allowed ? Math.max(-w, Math.min(w, e.translationX)) : rubberband(e.translationX, 48);
+      const now = allowed && Math.abs(x.value) > w * COMMIT ? Math.sign(x.value) : 0;
       if (now !== armed.value) {
         armed.value = now;
         scheduleOnRN(tick);
@@ -265,16 +210,8 @@ function Row<T>({
     onDeactivate: (e) => {
       "worklet";
       const w = width.value;
-      const flung =
-        Math.abs(e.velocityX) > 1200 &&
-        Math.sign(e.velocityX) === Math.sign(x.value) &&
-        Math.abs(x.value) > 32;
-      const side =
-        armed.value !== 0
-          ? armed.value
-          : flung && (x.value > 0 ? hasStart : hasEnd)
-            ? Math.sign(x.value)
-            : 0;
+      const flung = Math.abs(e.velocityX) > 1200 && Math.sign(e.velocityX) === Math.sign(x.value) && Math.abs(x.value) > 32;
+      const side = armed.value !== 0 ? armed.value : flung && (x.value > 0 ? hasStart : hasEnd) ? Math.sign(x.value) : 0;
       armed.value = 0;
       if (side === 0) {
         x.value = withSpring(0, { ...SETTLE, velocity: e.velocityX });
@@ -291,24 +228,10 @@ function Row<T>({
 
   const menu: AnchoredMenuItem[] = [
     ...actions.filter((a) => !a.destructive).map((a) => menuItem(a, item)),
-    ...(onMove && index > 0
-      ? [
-          {
-            label: "Move up",
-            icon: "arrow.up" as const,
-            onPress: () => onMove(index, index - 1),
-          },
-        ]
-      : []),
+    ...(onMove && index > 0 ? [{ label: "Move up", icon: "arrow.up" as const, onPress: () => onMove(index, index - 1) }] : []),
     // Positions count before the row is removed, as on iOS: moving down one lands before index + 2.
     ...(onMove && index < count - 1
-      ? [
-          {
-            label: "Move down",
-            icon: "arrow.down" as const,
-            onPress: () => onMove(index, index + 2),
-          },
-        ]
+      ? [{ label: "Move down", icon: "arrow.down" as const, onPress: () => onMove(index, index + 2) }]
       : []),
     ...actions.filter((a) => a.destructive).map((a) => menuItem(a, item)),
   ];
@@ -320,97 +243,49 @@ function Row<T>({
     minDuration: 450,
     runOnJS: true,
     onActivate: () => {
-      Haptics.performAndroidHapticsAsync(
-        Haptics.AndroidHaptics.Long_Press,
-      ).catch(() => {});
+      Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press).catch(() => {});
       setMenuAt("row");
     },
   });
   const gesture = useCompetingGestures(pan, hold);
 
-  const front = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }],
-  }));
-  const leadingShown = useAnimatedStyle(() => ({
-    opacity: x.value > 0 ? 1 : 0,
-  }));
-  const trailingShown = useAnimatedStyle(() => ({
-    opacity: x.value < 0 ? 1 : 0,
-  }));
-  const leadingIcon = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(armed.value === 1 ? 1.2 : 1, SETTLE) }],
-  }));
-  const trailingIcon = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(armed.value === -1 ? 1.2 : 1, SETTLE) }],
-  }));
+  const front = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const leadingShown = useAnimatedStyle(() => ({ opacity: x.value > 0 ? 1 : 0 }));
+  const trailingShown = useAnimatedStyle(() => ({ opacity: x.value < 0 ? 1 : 0 }));
+  const leadingIcon = useAnimatedStyle(() => ({ transform: [{ scale: withSpring(armed.value === 1 ? 1.2 : 1, SETTLE) }] }));
+  const trailingIcon = useAnimatedStyle(() => ({ transform: [{ scale: withSpring(armed.value === -1 ? 1.2 : 1, SETTLE) }] }));
 
   const ink = m?.onSurfaceVariant ?? c.mutedForeground;
   return (
     <Animated.View
       layout={LinearTransition.duration(tempo.press)}
-      style={
-        index > 0
-          ? { borderTopWidth: hairline, borderColor: c.border }
-          : undefined
-      }
+      style={index > 0 ? { borderTopWidth: hairline, borderColor: c.border } : undefined}
     >
       <View
         accessible
         accessibilityLabel={label}
-        accessibilityActions={menu.map((a) => ({
-          name: a.label,
-          label: a.label,
-        }))}
-        onAccessibilityAction={(e) =>
-          menu.find((a) => a.label === e.nativeEvent.actionName)?.onPress()
-        }
+        accessibilityActions={menu.map((a) => ({ name: a.label, label: a.label }))}
+        onAccessibilityAction={(e) => menu.find((a) => a.label === e.nativeEvent.actionName)?.onPress()}
         onLayout={(e) => {
           width.value = e.nativeEvent.layout.width;
         }}
       >
         {start && hasStart ? (
-          <Behind
-            action={start}
-            side="leading"
-            shown={leadingShown}
-            icon={leadingIcon}
-          />
+          <Behind action={start} side="leading" shown={leadingShown} icon={leadingIcon} />
         ) : null}
-        {end && hasEnd ? (
-          <Behind
-            action={end}
-            side="trailing"
-            shown={trailingShown}
-            icon={trailingIcon}
-          />
-        ) : null}
+        {end && hasEnd ? <Behind action={end} side="trailing" shown={trailingShown} icon={trailingIcon} /> : null}
         <GestureDetector gesture={gesture}>
           <Animated.View
-            style={[
-              styles.front,
-              {
-                backgroundColor: c.card,
-                paddingRight: overflow ? 0 : space.inset,
-              },
-              front,
-            ]}
+            style={[styles.front, { backgroundColor: c.card, paddingRight: overflow ? 0 : space.inset }, front]}
           >
             {editing && onDelete ? (
               <Pressable
                 accessibilityLabel={deleteLabel}
                 onPress={() => onDelete(item)}
-                android_ripple={{
-                  color: `${ink.slice(0, 7)}29`,
-                  borderless: true,
-                  radius: 24,
-                }}
+                android_ripple={{ color: `${ink.slice(0, 7)}29`, borderless: true, radius: 24 }}
                 style={styles.iconButton}
               >
-                <SymbolView
-                  {...symbolProps("minus.circle.fill")}
-                  size={24}
-                  tintColor={m?.error ?? c.destructive}
-                />
+                <SymbolView {...symbolProps("minus.circle.fill")} size={24} tintColor={m?.error ?? c.destructive} />
               </Pressable>
             ) : null}
             <View style={{ flex: 1 }}>{children}</View>
@@ -418,32 +293,16 @@ function Row<T>({
               <Pressable
                 accessibilityLabel="More options"
                 onPress={() => setMenuAt("button")}
-                android_ripple={{
-                  color: `${ink.slice(0, 7)}29`,
-                  borderless: true,
-                  radius: 24,
-                }}
+                android_ripple={{ color: `${ink.slice(0, 7)}29`, borderless: true, radius: 24 }}
                 style={styles.iconButton}
               >
-                <SymbolView
-                  {...symbolProps("ellipsis", { android: "more_vert" })}
-                  size={24}
-                  tintColor={ink}
-                />
-                <AnchoredMenu
-                  open={menuAt === "button"}
-                  onClose={() => setMenuAt(null)}
-                  items={menu}
-                />
+                <SymbolView {...symbolProps("ellipsis", { android: "more_vert" })} size={24} tintColor={ink} />
+                <AnchoredMenu open={menuAt === "button"} onClose={() => setMenuAt(null)} items={menu} />
               </Pressable>
             ) : null}
           </Animated.View>
         </GestureDetector>
-        <AnchoredMenu
-          open={menuAt === "row"}
-          onClose={() => setMenuAt(null)}
-          items={menu}
-        />
+        <AnchoredMenu open={menuAt === "row"} onClose={() => setMenuAt(null)} items={menu} />
       </View>
     </Animated.View>
   );
@@ -472,100 +331,40 @@ function Behind<T>({ action, side, shown, icon }: BehindProps<T>) {
   const colors = action.tint
     ? { fill: action.tint, ink: "#FFFFFF" }
     : action.destructive
-      ? {
-          fill: m?.error ?? c.destructive,
-          ink: m?.onError ?? c.destructiveForeground,
-        }
-      : {
-          fill: m?.secondaryContainer ?? c.muted,
-          ink: m?.onSecondaryContainer ?? c.foreground,
-        };
+      ? { fill: m?.error ?? c.destructive, ink: m?.onError ?? c.destructiveForeground }
+      : { fill: m?.secondaryContainer ?? c.muted, ink: m?.onSecondaryContainer ?? c.foreground };
   return (
     <Animated.View
       pointerEvents="none"
       style={[
         StyleSheet.absoluteFill,
         styles.behind,
-        {
-          backgroundColor: colors.fill,
-          flexDirection: side === "leading" ? "row" : "row-reverse",
-        },
+        { backgroundColor: colors.fill, flexDirection: side === "leading" ? "row" : "row-reverse" },
         shown,
       ]}
     >
       {action.systemImage ? (
         <Animated.View style={icon}>
-          <SymbolView
-            {...symbolProps(action.systemImage as SFSymbol)}
-            size={24}
-            tintColor={colors.ink}
-          />
+          <SymbolView {...symbolProps(action.systemImage as SFSymbol)} size={24} tintColor={colors.ink} />
         </Animated.View>
       ) : null}
-      <Text style={[styles.behindLabel, { color: colors.ink }]}>
-        {action.label}
-      </Text>
+      <Text style={[styles.behindLabel, { color: colors.ink }]}>{action.label}</Text>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: space.inset, paddingBottom: space.group },
-  bar: {
-    height: 64,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingLeft: space.inset,
-    paddingRight: space.inline,
-  },
+  bar: { height: 64, flexDirection: "row", alignItems: "center", paddingLeft: space.inset, paddingRight: space.inline },
   barTitle: { flex: 1, fontSize: 22, lineHeight: 28 },
-  textButton: {
-    minHeight: 48,
-    minWidth: 48,
-    paddingHorizontal: space.item,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  textButton: { minHeight: 48, minWidth: 48, paddingHorizontal: space.item, alignItems: "center", justifyContent: "center" },
   textButtonLabel: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
-  largeTitle: {
-    fontSize: 28,
-    lineHeight: 36,
-    fontWeight: "500",
-    paddingTop: space.inline,
-    paddingBottom: space.item,
-  },
-  section: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "500",
-    marginBottom: space.stack,
-    marginLeft: space.inset,
-  },
-  footer: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: space.stack,
-    marginHorizontal: space.inset,
-  },
+  largeTitle: { fontSize: 28, lineHeight: 36, fontWeight: "500", paddingTop: space.inline, paddingBottom: space.item },
+  section: { fontSize: 14, lineHeight: 20, fontWeight: "500", marginBottom: space.stack, marginLeft: space.inset },
+  footer: { fontSize: 13, lineHeight: 18, marginTop: space.stack, marginHorizontal: space.inset },
   card: { borderRadius: radius.card, overflow: "hidden" },
-  front: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 56,
-    paddingLeft: space.inset,
-    paddingVertical: space.stack,
-  },
-  iconButton: {
-    width: 48,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  behind: {
-    alignItems: "center",
-    gap: space.stack,
-    paddingHorizontal: space.margin,
-  },
+  front: { flexDirection: "row", alignItems: "center", minHeight: 56, paddingLeft: space.inset, paddingVertical: space.stack },
+  iconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  behind: { alignItems: "center", gap: space.stack, paddingHorizontal: space.margin },
   behindLabel: { fontSize: 14, lineHeight: 20, fontWeight: "500" },
 });
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

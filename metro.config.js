@@ -10,11 +10,7 @@ config.resolver.assetExts.push("glb", "hdr");
 // Resolved per import, not when Metro starts: an app can lack three, and Metro keeps running when three is installed.
 const resolveRequest = config.resolver.resolveRequest;
 config.resolver.resolveRequest = (context, moduleName, platform) =>
-  (resolveRequest ?? context.resolveRequest)(
-    context,
-    moduleName === "three" ? "three/webgpu" : moduleName,
-    platform,
-  );
+  (resolveRequest ?? context.resolveRequest)(context, moduleName === "three" ? "three/webgpu" : moduleName, platform);
 
 // Lovable sandboxes set METRO_CACHE_ROOT to a disk that survives restarts;
 // unset (e.g. an exported project), Metro keeps its default tmpdir cache.
@@ -26,19 +22,11 @@ if (process.env.METRO_CACHE_ROOT) {
   const root = process.env.METRO_CACHE_ROOT;
   // The platform invalidates Metro by deleting node_modules/.cache/metro; the
   // marker there names the live generation, so that clear rotates the store.
-  const marker = path.join(
-    __dirname,
-    "node_modules",
-    ".cache",
-    "metro",
-    ".metro-cache-root",
-  );
+  const marker = path.join(__dirname, "node_modules", ".cache", "metro", ".metro-cache-root");
   const generationName = /^gen-[0-9a-f]{16}$/;
   try {
     if (!path.isAbsolute(root)) {
-      throw new Error(
-        `METRO_CACHE_ROOT must be an absolute path, got ${JSON.stringify(root)}`,
-      );
+      throw new Error(`METRO_CACHE_ROOT must be an absolute path, got ${JSON.stringify(root)}`);
     }
     let generation = "";
     try {
@@ -54,15 +42,8 @@ if (process.env.METRO_CACHE_ROOT) {
     // Any project secret can set METRO_CACHE_ROOT, so only directories this
     // block named are ever removed; the root itself is never deleted.
     for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-      if (
-        entry.isDirectory() &&
-        generationName.test(entry.name) &&
-        entry.name !== generation
-      ) {
-        fs.rmSync(path.join(root, entry.name), {
-          recursive: true,
-          force: true,
-        });
+      if (entry.isDirectory() && generationName.test(entry.name) && entry.name !== generation) {
+        fs.rmSync(path.join(root, entry.name), { recursive: true, force: true });
       }
     }
     config.cacheStores = [new FileStore({ root: store })];
@@ -73,8 +54,4 @@ if (process.env.METRO_CACHE_ROOT) {
 }
 
 // inlineRem 16 keeps Tailwind on the 4 pt grid on device (NativeWind defaults to 14, so p-4 would be 14 pt) and matches web.
-module.exports = withNativeWind(config, {
-  input: "./global.css",
-  inlineRem: 16,
-});
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+module.exports = withNativeWind(config, { input: "./global.css", inlineRem: 16 });

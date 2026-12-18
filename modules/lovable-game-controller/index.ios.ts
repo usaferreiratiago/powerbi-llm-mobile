@@ -9,25 +9,13 @@
  * Both clusters draw only in landscape. Without the native module (Android, web, a shell without it)
  * `available` is false and the game draws its own touch controls.
  */
-import {
-  installOnUIRuntime,
-  requireNativeView,
-  requireOptionalNativeModule,
-} from "expo";
+import { installOnUIRuntime, requireNativeView, requireOptionalNativeModule } from "expo";
 import { useEffect, useState, type ComponentType } from "react";
 import type { ViewProps } from "react-native";
 import { getUIRuntimeHolder } from "react-native-worklets";
 
-import type {
-  Availability,
-  ButtonEvent,
-  ButtonName,
-  ControllerInfo,
-  PadElement,
-  PadSource,
-  StickEvent,
-} from "./types";
 import { PAD, SOURCES } from "./types";
+import type { Availability, ButtonEvent, ButtonName, ControllerInfo, PadElement, PadSource, StickEvent } from "./types";
 
 export { BUTTONS, PAD } from "./types";
 export type {
@@ -38,39 +26,25 @@ export type {
   PadElement,
   PadSource,
   StickEvent,
-  StickName
+  StickName,
 } from "./types";
 
 type PadObject = { read(): number[]; __expo_shared_object_id__: number };
 type NativeModule = {
   getAvailability(): Availability;
-  connect(options: {
-    elements: PadElement[];
-    hapticButtons: ButtonName[];
-  }): Promise<void>;
+  connect(options: { elements: PadElement[]; hapticButtons: ButtonName[] }): Promise<void>;
   setPhysicalTakesOver(on: boolean): Promise<void>;
   describeControllers(): ControllerInfo[];
   disconnect(): void;
   getActiveSource(): PadSource;
   now(): number;
   getPad(): PadObject;
-  addListener(
-    event: "onStick",
-    listener: (event: StickEvent) => void,
-  ): { remove(): void };
-  addListener(
-    event: "onButton",
-    listener: (event: ButtonEvent) => void,
-  ): { remove(): void };
-  addListener(
-    event: "onControllerChange",
-    listener: (event: { source: PadSource }) => void,
-  ): { remove(): void };
+  addListener(event: "onStick", listener: (event: StickEvent) => void): { remove(): void };
+  addListener(event: "onButton", listener: (event: ButtonEvent) => void): { remove(): void };
+  addListener(event: "onControllerChange", listener: (event: { source: PadSource }) => void): { remove(): void };
 };
 
-const native = requireOptionalNativeModule<NativeModule>(
-  "LovableGameController",
-);
+const native = requireOptionalNativeModule<NativeModule>("LovableGameController");
 
 // Held for the app's lifetime: the UI runtime resolves the native pad by this object's id.
 let pad: PadObject | null = null;
@@ -105,22 +79,15 @@ export function padSource(snapshot: number[]): PadSource {
 export const GameController = {
   isLinked: native != null,
   getAvailability: (): Availability =>
-    native?.getAvailability() ?? {
-      virtual: false,
-      touch: false,
-      physicalConnected: false,
-    },
+    native?.getAvailability() ?? { virtual: false, touch: false, physicalConnected: false },
   getActiveSource: (): PadSource => native?.getActiveSource() ?? "none",
-  describeControllers: (): ControllerInfo[] =>
-    native?.describeControllers() ?? [],
+  describeControllers: (): ControllerInfo[] => native?.describeControllers() ?? [],
   /** On by default: a real controller hides the on-screen one, as Apple recommends. */
   setPhysicalTakesOver: (on: boolean) => native?.setPhysicalTakesOver(on),
   /** Native clock in seconds, the one event `t` values use. */
   now: () => native?.now() ?? performance.now() / 1000,
-  onStick: (listener: (event: StickEvent) => void) =>
-    native?.addListener("onStick", listener),
-  onButton: (listener: (event: ButtonEvent) => void) =>
-    native?.addListener("onButton", listener),
+  onStick: (listener: (event: StickEvent) => void) => native?.addListener("onStick", listener),
+  onButton: (listener: (event: ButtonEvent) => void) => native?.addListener("onButton", listener),
   onControllerChange: (listener: (event: { source: PadSource }) => void) =>
     native?.addListener("onControllerChange", listener),
 };
@@ -131,10 +98,7 @@ export const GameController = {
  */
 export function useVirtualController(
   elements: PadElement[],
-  {
-    enabled = true,
-    hapticButtons = [],
-  }: { enabled?: boolean; hapticButtons?: ButtonName[] } = {},
+  { enabled = true, hapticButtons = [] }: { enabled?: boolean; hapticButtons?: ButtonName[] } = {},
 ): { available: boolean; source: PadSource; error: string | null } {
   const [source, setSource] = useState<PadSource>("none");
   const [error, setError] = useState<string | null>(null);
@@ -142,9 +106,7 @@ export function useVirtualController(
   const hapticKey = hapticButtons.join(",");
 
   useEffect(() => {
-    const subscription = GameController.onControllerChange((event) =>
-      setSource(event.source),
-    );
+    const subscription = GameController.onControllerChange((event) => setSource(event.source));
     setSource(GameController.getActiveSource());
     return () => subscription?.remove();
   }, []);
@@ -168,14 +130,9 @@ export function useVirtualController(
   return { available: native != null, source, error };
 }
 
-type TouchControlsProps = ViewProps & {
-  elements: PadElement[];
-  hapticButtons?: ButtonName[];
-};
+type TouchControlsProps = ViewProps & { elements: PadElement[]; hapticButtons?: ButtonName[] };
 
 /** Apple's Touch Controller (iOS 26+) as a transparent overlay; lay it over the game with absoluteFill. */
 export const TouchControls: ComponentType<TouchControlsProps> | null = native
   ? requireNativeView<TouchControlsProps>("LovableGameController")
   : null;
-
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

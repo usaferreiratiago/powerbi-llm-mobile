@@ -1,25 +1,11 @@
 import { DarkTheme, DefaultTheme, type Theme } from "expo-router";
 import { colorScheme, useColorScheme } from "nativewind";
-import {
-    type ColorValue,
-    DynamicColorIOS,
-    Platform,
-    StyleSheet,
-} from "react-native";
+import { type ColorValue, DynamicColorIOS, Platform, StyleSheet } from "react-native";
 
 export { innerRadius, radius } from "./radius";
 
 // Spacing steps in pt; the same names as the Tailwind spacing tokens.
-export const space = {
-  inline: 4,
-  stack: 8,
-  item: 12,
-  inset: 16,
-  margin: 20,
-  group: 32,
-  pause: 48,
-  hero: 96,
-} as const;
+export const space = { inline: 4, stack: 8, item: 12, inset: 16, margin: 20, group: 32, pause: 48, hero: 96 } as const;
 
 // One device pixel: the width of every separator line (`border-hairline`, `h-hairline` in classes).
 export const hairline = StyleSheet.hairlineWidth;
@@ -115,4 +101,3 @@ export const navigationThemes: Record<ColorScheme, Theme> = {
   light: navigationTheme("light", DefaultTheme),
   dark: navigationTheme("dark", DarkTheme),
 };
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

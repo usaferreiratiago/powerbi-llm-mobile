@@ -15,14 +15,12 @@ export class ApiError extends Error {
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-const tr = (key: string, options?: Record<string, unknown>) =>
-  i18n.t(key, { defaultValue: key, ...options });
+const tr = (key: string, options?: Record<string, unknown>) => i18n.t(key, { defaultValue: key, ...options });
 
 function resolveUrl(path: string): string {
   const base = session.getApiUrl();
   if (/^https?:\/\//.test(path)) return path;
-  if (path.startsWith("/api/") || path.startsWith("/health"))
-    return `${base}${path}`;
+  if (path.startsWith("/api/") || path.startsWith("/health")) return `${base}${path}`;
   return `${base}/api/v1${path}`;
 }
 
@@ -30,63 +28,42 @@ function messageFrom(body: unknown, fallback: string): string {
   if (body && typeof body === "object") {
     const data = body as { message?: string | string[]; error?: string };
     if (Array.isArray(data.message)) return data.message.join(", ");
-    if (typeof data.message === "string" && data.message.trim())
-      return data.message;
+    if (typeof data.message === "string" && data.message.trim()) return data.message;
     if (typeof data.error === "string" && data.error.trim()) return data.error;
   }
   return fallback;
 }
 
-async function send(
-  method: Method,
-  path: string,
-  body?: unknown,
-  auth = true,
-): Promise<Response> {
+async function send(method: Method, path: string, body?: unknown, auth = true): Promise<Response> {
   const headers: Record<string, string> = { Accept: "application/json" };
   const token = session.getToken();
   if (auth && token) headers.Authorization = `Bearer ${token}`;
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
-  if (body !== undefined && !isForm)
-    headers["Content-Type"] = "application/json";
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
 
   let response: Response;
   try {
     response = await fetch(resolveUrl(path), {
       method,
       headers,
-      ...(body !== undefined
-        ? { body: isForm ? (body as FormData) : JSON.stringify(body) }
-        : {}),
+      ...(body !== undefined ? { body: isForm ? (body as FormData) : JSON.stringify(body) } : {}),
     });
   } catch {
-    throw new ApiError(
-      0,
-      tr(
-        "Unable to connect to the server. Check your network connection and API URL.",
-      ),
-    );
+    throw new ApiError(0, tr("Unable to connect to the server. Check your network connection and API URL."));
   }
 
   if (response.status === 401 && auth && token) session.clear();
 
   if (!response.ok) {
     const parsed = await response.json().catch(() => null);
-    const fallback =
-      response.statusText ||
-      tr("Request failed with status {{status}}.", { status: response.status });
+    const fallback = response.statusText || tr("Request failed with status {{status}}.", { status: response.status });
     throw new ApiError(response.status, messageFrom(parsed, fallback), parsed);
   }
   return response;
 }
 
 /** Calls the API and parses the JSON response. Paths without `/api/` are placed under `/api/v1`. */
-export async function http<T>(
-  method: Method,
-  path: string,
-  body?: unknown,
-  options: { auth?: boolean } = {},
-): Promise<T> {
+export async function http<T>(method: Method, path: string, body?: unknown, options: { auth?: boolean } = {}): Promise<T> {
   const response = await send(method, path, body, options.auth ?? true);
   if (response.status === 204) return undefined as T;
   const text = await response.text();
@@ -99,11 +76,7 @@ export async function http<T>(
 }
 
 /** Calls the API and returns the raw bytes, for file downloads. */
-export async function httpBytes(
-  method: Method,
-  path: string,
-  body?: unknown,
-): Promise<Uint8Array> {
+export async function httpBytes(method: Method, path: string, body?: unknown): Promise<Uint8Array> {
   const response = await send(method, path, body);
   return new Uint8Array(await response.arrayBuffer());
 }
@@ -111,16 +84,9 @@ export async function httpBytes(
 const discoveredRoutes = new Map<string, string>();
 
 /** Tries each candidate path until one is not a 404; the working path is remembered per cache key. */
-export async function httpFirst<T>(
-  cacheKey: string,
-  candidates: string[],
-  method: Method = "GET",
-  body?: unknown,
-): Promise<T> {
+export async function httpFirst<T>(cacheKey: string, candidates: string[], method: Method = "GET", body?: unknown): Promise<T> {
   const cached = discoveredRoutes.get(cacheKey);
-  const ordered = cached
-    ? [cached, ...candidates.filter((path) => path !== cached)]
-    : candidates;
+  const ordered = cached ? [cached, ...candidates.filter((path) => path !== cached)] : candidates;
   let lastError: unknown = null;
   for (let index = 0; index < ordered.length; index += 1) {
     try {
@@ -129,12 +95,7 @@ export async function httpFirst<T>(
       return data;
     } catch (error) {
       lastError = error;
-      if (
-        error instanceof ApiError &&
-        error.status === 404 &&
-        index < ordered.length - 1
-      )
-        continue;
+      if (error instanceof ApiError && error.status === 404 && index < ordered.length - 1) continue;
       throw error;
     }
   }
@@ -153,12 +114,8 @@ export function asList<T>(value: unknown): T[] {
   return [];
 }
 
-export const errorMessage = (
-  error: unknown,
-  fallback = "Something went wrong.",
-): string =>
+export const errorMessage = (error: unknown, fallback = "Something went wrong."): string =>
   error instanceof Error && error.message ? error.message : tr(fallback);
 
 export const enc = encodeURIComponent;
 export const orgPath = (orgId: string) => `/organizations/${enc(orgId)}`;
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

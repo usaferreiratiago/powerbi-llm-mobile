@@ -1,11 +1,11 @@
 import { useEffect, useId } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Animated, {
-    useAnimatedProps,
-    useAnimatedReaction,
-    useDerivedValue,
-    useSharedValue,
-    withSpring,
+  useAnimatedProps,
+  useAnimatedReaction,
+  useDerivedValue,
+  useSharedValue,
+  withSpring,
 } from "react-native-reanimated";
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
@@ -49,9 +49,7 @@ export function ProgressRing({
   const shown = useSharedValue(p);
 
   useEffect(() => {
-    shown.value = reduce
-      ? p
-      : withSpring(p, { dampingRatio: 1, duration: tempo.screen });
+    shown.value = reduce ? p : withSpring(p, { dampingRatio: 1, duration: tempo.screen });
   }, [p, reduce, shown]);
 
   // On the drawn value, so the haptic lands as the ring closes rather than when the spring starts.
@@ -62,13 +60,9 @@ export function ProgressRing({
     },
   );
 
-  const overLap = useDerivedValue(() =>
-    Math.max(Math.min(shown.value - 1, 1), 0),
-  );
+  const overLap = useDerivedValue(() => Math.max(Math.min(shown.value - 1, 1), 0));
   // The start dot follows the drawn value, so it leaves on the frame the arc appears.
-  const startDot = useAnimatedProps(() => ({
-    opacity: shown.value > 0 ? 0 : 1,
-  }));
+  const startDot = useAnimatedProps(() => ({ opacity: shown.value > 0 ? 0 : 1 }));
   // A dash of no length still draws its round cap, so an arc that has not started is hidden.
   const firstArc = useAnimatedProps(() => {
     const lap = Math.min(shown.value, 1);
@@ -98,10 +92,7 @@ export function ProgressRing({
   const large = size >= LARGE;
   const empty = p === 0;
   const center = empty && next && large ? null : label;
-  const valueText =
-    empty && next
-      ? next
-      : [label, caption].filter(Boolean).join(" ") || `${Math.round(p * 100)}%`;
+  const valueText = empty && next ? next : [label, caption].filter(Boolean).join(" ") || `${Math.round(p * 100)}%`;
 
   return (
     <View
@@ -109,12 +100,7 @@ export function ProgressRing({
       accessible
       accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel}
-      accessibilityValue={{
-        min: 0,
-        max: 100,
-        now: Math.round(Math.min(p, 1) * 100),
-        text: valueText,
-      }}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(Math.min(p, 1) * 100), text: valueText }}
     >
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Svg width={size} height={size} style={styles.fromTop}>
@@ -126,45 +112,21 @@ export function ProgressRing({
               <Stop offset={1} stopColor="#000" stopOpacity={0} />
             </RadialGradient>
           </Defs>
-          <Circle
-            cx={mid}
-            cy={mid}
-            r={r}
-            stroke={tone}
-            strokeOpacity={dark ? 0.28 : 0.18}
-            strokeWidth={stroke}
-            fill="none"
-          />
+          <Circle cx={mid} cy={mid} r={r} stroke={tone} strokeOpacity={dark ? 0.28 : 0.18} strokeWidth={stroke} fill="none" />
           <AnimatedCircle {...arc} animatedProps={firstArc} />
-          <AnimatedCircle
-            r={stroke * TIP_SHADOW_RADIUS}
-            fill={`url(#${tipShadow})`}
-            animatedProps={tip}
-          />
+          <AnimatedCircle r={stroke * TIP_SHADOW_RADIUS} fill={`url(#${tipShadow})`} animatedProps={tip} />
           <AnimatedCircle r={stroke / 2} fill={tone} animatedProps={tip} />
           <AnimatedCircle {...arc} animatedProps={overArc} />
-          <AnimatedCircle
-            cx={mid + r}
-            cy={mid}
-            r={stroke / 2}
-            fill={tone}
-            animatedProps={startDot}
-          />
+          <AnimatedCircle cx={mid + r} cy={mid} r={stroke / 2} fill={tone} animatedProps={startDot} />
         </Svg>
       </View>
-      <View
-        style={[styles.center, { paddingHorizontal: stroke + 8 }]}
-        pointerEvents="none"
-      >
+      <View style={[styles.center, { paddingHorizontal: stroke + 8 }]} pointerEvents="none">
         {center ? (
           <>
             <Text
               style={[
                 large ? styles.value : styles.small,
-                large && {
-                  fontSize: Math.min(48, size * 0.24),
-                  lineHeight: Math.min(48, size * 0.24) * 1.2,
-                },
+                large && { fontSize: Math.min(48, size * 0.24), lineHeight: Math.min(48, size * 0.24) * 1.2 },
                 { color: theme.foreground },
               ]}
               numberOfLines={1}
@@ -172,17 +134,10 @@ export function ProgressRing({
             >
               {center}
             </Text>
-            {large && caption ? (
-              <Text style={[styles.caption, { color: theme.mutedForeground }]}>
-                {caption}
-              </Text>
-            ) : null}
+            {large && caption ? <Text style={[styles.caption, { color: theme.mutedForeground }]}>{caption}</Text> : null}
           </>
         ) : empty && next && large ? (
-          <Text
-            style={[styles.next, { color: theme.foreground }]}
-            numberOfLines={3}
-          >
+          <Text style={[styles.next, { color: theme.foreground }]} numberOfLines={3}>
             {next}
           </Text>
         ) : null}
@@ -194,27 +149,9 @@ export function ProgressRing({
 const styles = StyleSheet.create({
   // A circle's stroke starts at three o'clock; a quarter turn back starts the ring at the top.
   fromTop: { transform: [{ rotate: "-90deg" }] },
-  center: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  value: {
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
-    letterSpacing: -1,
-  },
+  center: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
+  value: { fontWeight: "700", fontVariant: ["tabular-nums"], letterSpacing: -1 },
   small: { fontSize: 13, fontWeight: "600", fontVariant: ["tabular-nums"] },
   caption: { fontSize: 15, fontWeight: "500", textAlign: "center" },
-  next: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: "600",
-    textAlign: "center",
-  },
+  next: { fontSize: 15, lineHeight: 20, fontWeight: "600", textAlign: "center" },
 });
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

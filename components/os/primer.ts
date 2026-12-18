@@ -2,10 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useRef, useState } from "react";
 import type { SFSymbol } from "sf-symbols-typescript";
 
-import {
-    askNotificationPermission,
-    useNotificationPermission,
-} from "@/lib/os/notifications";
+import { askNotificationPermission, useNotificationPermission } from "@/lib/os/notifications";
 
 export interface NotificationPrimerProps {
   /** True once the first useful moment has happened: a dose logged, a timer started, a trip saved. */
@@ -21,10 +18,7 @@ export interface NotificationPrimerProps {
 const SEEN = "lov.notifications.primer";
 
 /** Open once per install, at `when`, while the system prompt has not been answered. */
-export function usePrimer({
-  when,
-  onAnswer,
-}: Pick<NotificationPrimerProps, "when" | "onAnswer">) {
+export function usePrimer({ when, onAnswer }: Pick<NotificationPrimerProps, "when" | "onAnswer">) {
   const { state } = useNotificationPermission();
   const [open, setOpen] = useState(false);
   const continued = useRef(false);
@@ -34,9 +28,7 @@ export function usePrimer({
     if (answered.current) return;
     answered.current = true;
     // Not `onAnswer?.(await ask())`: an absent onAnswer would skip the ask itself.
-    const allowed = continued.current
-      ? await askNotificationPermission().catch(() => false)
-      : false;
+    const allowed = continued.current ? await askNotificationPermission().catch(() => false) : false;
     onAnswer?.(allowed);
   };
   useEffect(() => {
@@ -63,4 +55,3 @@ export function usePrimer({
     onDismissed: finish,
   };
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

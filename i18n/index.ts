@@ -18,18 +18,8 @@ export interface LanguageOption {
 }
 
 export const LANGUAGE_OPTIONS: LanguageOption[] = [
-  {
-    code: "en",
-    shortLabel: "EN (US)",
-    label: "English (United States)",
-    nativeLabel: "English (US)",
-  },
-  {
-    code: "pt",
-    shortLabel: "PT (BR)",
-    label: "Portuguese (Brazil)",
-    nativeLabel: "Português (Brasil)",
-  },
+  { code: "en", shortLabel: "EN (US)", label: "English (United States)", nativeLabel: "English (US)" },
+  { code: "pt", shortLabel: "PT (BR)", label: "Portuguese (Brazil)", nativeLabel: "Português (Brasil)" },
   { code: "es", shortLabel: "ES", label: "Spanish", nativeLabel: "Español" },
   { code: "fr", shortLabel: "FR", label: "French", nativeLabel: "Français" },
   { code: "de", shortLabel: "DE", label: "German", nativeLabel: "Deutsch" },
@@ -38,16 +28,11 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
 
 export function normalizeLanguageCode(code?: string | null): SupportedLocale {
   const base = (code ?? "").toLowerCase().split(/[-_]/)[0];
-  return LANGUAGE_OPTIONS.some((option) => option.code === base)
-    ? (base as SupportedLocale)
-    : "en";
+  return LANGUAGE_OPTIONS.some((option) => option.code === base) ? (base as SupportedLocale) : "en";
 }
 
 void i18n.use(initReactI18next).init({
-  resources: resources as unknown as Record<
-    string,
-    { translation: Record<string, string> }
-  >,
+  resources: resources as unknown as Record<string, { translation: Record<string, string> }>,
   lng: "en",
   fallbackLng: "en",
   // Keys are full English sentences, so "." and ":" must not be treated as separators.
@@ -73,10 +58,7 @@ export async function loadSavedLanguage(): Promise<void> {
 export async function changeLanguageAndPersist(code: string): Promise<void> {
   const target = normalizeLanguageCode(code);
   await i18n.changeLanguage(target);
-  await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, target).catch(
-    () => undefined,
-  );
+  await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, target).catch(() => undefined);
 }
 
 export default i18n;
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

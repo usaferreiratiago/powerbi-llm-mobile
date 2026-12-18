@@ -7,13 +7,7 @@ import { space, useThemeColors } from "@/lib/theme";
 import { type NotificationPrimerProps, usePrimer } from "./primer";
 
 /** Android and web: the same one-button sheet as a modal; Android 13+ asks for POST_NOTIFICATIONS after it. */
-export function NotificationPrimer({
-  when,
-  symbol,
-  title,
-  body,
-  onAnswer,
-}: NotificationPrimerProps) {
+export function NotificationPrimer({ when, symbol, title, body, onAnswer }: NotificationPrimerProps) {
   const c = useThemeColors();
   const primer = usePrimer({ when, onAnswer });
   const close = () => {
@@ -21,29 +15,14 @@ export function NotificationPrimer({
     primer.onDismissed();
   };
   return (
-    <Modal
-      visible={primer.open}
-      transparent
-      animationType="slide"
-      onRequestClose={close}
-    >
-      <Pressable
-        style={styles.scrim}
-        onPress={close}
-        accessibilityLabel="Close"
-      />
+    <Modal visible={primer.open} transparent animationType="slide" onRequestClose={close}>
+      <Pressable style={styles.scrim} onPress={close} accessibilityLabel="Close" />
       <View style={[styles.sheet, { backgroundColor: c.card }]}>
         <SymbolView {...symbolProps(symbol)} size={46} tintColor={c.primary} />
         <Text style={[styles.title, { color: c.foreground }]}>{title}</Text>
         <Text style={[styles.body, { color: c.mutedForeground }]}>{body}</Text>
-        <Pressable
-          accessibilityRole="button"
-          onPress={primer.onContinue}
-          style={[styles.button, { backgroundColor: c.primary }]}
-        >
-          <Text style={[styles.label, { color: c.primaryForeground }]}>
-            Continue
-          </Text>
+        <Pressable accessibilityRole="button" onPress={primer.onContinue} style={[styles.button, { backgroundColor: c.primary }]}>
+          <Text style={[styles.label, { color: c.primaryForeground }]}>Continue</Text>
         </Pressable>
       </View>
     </Modal>
@@ -52,28 +31,9 @@ export function NotificationPrimer({
 
 const styles = StyleSheet.create({
   scrim: { flex: 1 },
-  sheet: {
-    alignItems: "center",
-    gap: space.item,
-    padding: space.group,
-    paddingBottom: space.pause,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-  },
+  sheet: { alignItems: "center", gap: space.item, padding: space.group, paddingBottom: space.pause, borderTopLeftRadius: 28, borderTopRightRadius: 28 },
   title: { fontSize: 22, fontWeight: "700", textAlign: "center" },
-  body: {
-    fontSize: 17,
-    lineHeight: 22,
-    textAlign: "center",
-    marginBottom: space.item,
-  },
-  button: {
-    alignSelf: "stretch",
-    minHeight: 50,
-    borderRadius: 25,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  body: { fontSize: 17, lineHeight: 22, textAlign: "center", marginBottom: space.item },
+  button: { alignSelf: "stretch", minHeight: 50, borderRadius: 25, alignItems: "center", justifyContent: "center" },
   label: { fontSize: 17, fontWeight: "600" },
 });
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

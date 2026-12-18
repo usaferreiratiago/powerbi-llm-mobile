@@ -4,11 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
-import {
-    changeLanguageAndPersist,
-    LANGUAGE_OPTIONS,
-    normalizeLanguageCode,
-} from "@/i18n";
+import { changeLanguageAndPersist, LANGUAGE_OPTIONS, normalizeLanguageCode } from "@/i18n";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -19,10 +15,7 @@ export function LanguageButton({ onDark = false }: { onDark?: boolean }) {
   const c = useThemeColors();
   const toast = useToast();
   const [open, setOpen] = useState(false);
-  const current =
-    LANGUAGE_OPTIONS.find(
-      (option) => option.code === normalizeLanguageCode(i18n.language),
-    ) ?? LANGUAGE_OPTIONS[0];
+  const current = LANGUAGE_OPTIONS.find((option) => option.code === normalizeLanguageCode(i18n.language)) ?? LANGUAGE_OPTIONS[0];
   const tint = onDark ? c.sidebarForeground : c.foreground;
 
   return (
@@ -37,20 +30,11 @@ export function LanguageButton({ onDark = false }: { onDark?: boolean }) {
         )}
       >
         <Icon icon={icons.globe} size={18} color={tint} />
-        <Text
-          className={cn(
-            "font-body-medium text-[14px] leading-[20px]",
-            onDark ? "text-sidebar-foreground" : "text-foreground",
-          )}
-        >
+        <Text className={cn("font-body-medium text-[14px] leading-[20px]", onDark ? "text-sidebar-foreground" : "text-foreground")}>
           {current.shortLabel}
         </Text>
       </Pressable>
-      <Sheet
-        visible={open}
-        title={t("Language")}
-        onClose={() => setOpen(false)}
-      >
+      <Sheet visible={open} title={t("Language")} onClose={() => setOpen(false)}>
         {LANGUAGE_OPTIONS.map((option) => {
           const selected = option.code === current.code;
           return (
@@ -62,19 +46,13 @@ export function LanguageButton({ onDark = false }: { onDark?: boolean }) {
               onPress={() => {
                 setOpen(false);
                 void changeLanguageAndPersist(option.code).then(() =>
-                  toast.show({
-                    message: `${t("Language set to")} ${option.nativeLabel}`,
-                  }),
+                  toast.show({ message: `${t("Language set to")} ${option.nativeLabel}` }),
                 );
               }}
               className="min-h-[52px] flex-row items-center gap-item rounded-control px-[12px] active:bg-secondary"
             >
-              <Text className="flex-1 font-body text-[16px] leading-[22px] text-foreground">
-                {option.nativeLabel}
-              </Text>
-              <Text className="font-mono text-[12px] text-muted-foreground">
-                {option.shortLabel}
-              </Text>
+              <Text className="flex-1 font-body text-[16px] leading-[22px] text-foreground">{option.nativeLabel}</Text>
+              <Text className="font-mono text-[12px] text-muted-foreground">{option.shortLabel}</Text>
               {selected ? <Icon icon={icons.check} size={18} /> : null}
             </Pressable>
           );
@@ -83,4 +61,3 @@ export function LanguageButton({ onDark = false }: { onDark?: boolean }) {
     </>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

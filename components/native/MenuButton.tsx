@@ -10,10 +10,7 @@ export function MenuButton({ label, actions }: MenuButtonProps) {
   return (
     <View className="relative">
       <View className="group px-1 py-1">
-        <Text
-          aria-hidden
-          className="font-medium text-primary group-active:opacity-60"
-        >
+        <Text aria-hidden className="font-medium text-primary group-active:opacity-60">
           {label}
         </Text>
         <Pressable
@@ -54,5 +51,3 @@ export function MenuButton({ label, actions }: MenuButtonProps) {
     </View>
   );
 }
-
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

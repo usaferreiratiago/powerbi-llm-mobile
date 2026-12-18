@@ -53,9 +53,7 @@ export interface NotificationKind {
 }
 
 /** An exact moment, or a time of day every day (skipping days before `from`, such as today once it is done). */
-export type When =
-  | Date
-  | { daily: { hour: number; minute: number }; from?: Date };
+export type When = Date | { daily: { hour: number; minute: number }; from?: Date };
 
 export interface Planned<K extends string> {
   /** Stable across renders: the same id updates in place, a missing id is cancelled. */
@@ -82,12 +80,7 @@ export interface NotificationEvent {
 
 // MARK: - Permission
 
-export type PermissionState =
-  | "unknown"
-  | "undetermined"
-  | "granted"
-  | "provisional"
-  | "denied";
+export type PermissionState = "unknown" | "undetermined" | "granted" | "provisional" | "denied";
 
 let permission: PermissionState = native ? "unknown" : "denied";
 const permissionListeners = new Set<() => void>();
@@ -117,9 +110,7 @@ async function readPermission(): Promise<PermissionState> {
 export async function askNotificationPermission(): Promise<boolean> {
   if (!native) return false;
   // No badge: badges are for unread counts, which most apps don't have.
-  await Notifications.requestPermissionsAsync({
-    ios: { allowAlert: true, allowSound: true, allowBadge: false },
-  });
+  await Notifications.requestPermissionsAsync({ ios: { allowAlert: true, allowSound: true, allowBadge: false } });
   const state = await readPermission();
   return state === "granted" || state === "provisional";
 }
@@ -135,10 +126,7 @@ export function useNotificationPermission() {
   useEffect(() => {
     readPermission();
     // The person may change it in Settings while the app is in the background.
-    const sub = AppState.addEventListener(
-      "change",
-      (s) => s === "active" && readPermission(),
-    );
+    const sub = AppState.addEventListener("change", (s) => s === "active" && readPermission());
     return () => sub.remove();
   }, []);
   return {
@@ -166,50 +154,32 @@ function nextOccurrence(hour: number, minute: number, after: Date): Date {
 // A daily reminder that skips today is seven one-off dates, re-planned whenever the schedule syncs.
 const SKIP_DAYS = 7;
 
-type Request = {
-  identifier: string;
-  hash: string;
-  trigger: Notifications.NotificationTriggerInput;
-  next: number | { hour: number; minute: number };
-};
+type Request = { identifier: string; hash: string; trigger: Notifications.NotificationTriggerInput; next: number | { hour: number; minute: number } };
 
 /**
  * Call once per app, with every kind it sends: the system keeps a single while-open handler, so a second set would
  * replace the first's.
  */
-export function defineNotifications<K extends string>(
-  kinds: Record<K, NotificationKind>,
-) {
+export function defineNotifications<K extends string>(kinds: Record<K, NotificationKind>) {
   const handlers = new Map<string, Set<(e: NotificationEvent) => void>>();
   const waiting: { kind: string; event: NotificationEvent }[] = [];
   const handled = new Set<string>();
   const queues = new Map<string, Promise<void>>();
   const changed = new Set<() => void>();
 
-  const kindOf = (content: {
-    categoryIdentifier?: string | null;
-    data?: Record<string, unknown> | null;
-  }) => {
+  const kindOf = (content: { categoryIdentifier?: string | null; data?: Record<string, unknown> | null }) => {
     const lov = content.data?.lov as { kind?: string } | undefined;
     return lov?.kind ?? content.categoryIdentifier ?? "";
   };
 
-  function contentFor(
-    scope: string,
-    p: Planned<K>,
-    r: Request,
-  ): Notifications.NotificationContentInput {
+  function contentFor(scope: string, p: Planned<K>, r: Request): Notifications.NotificationContentInput {
     const k = kinds[p.kind];
     return {
       title: p.title,
       subtitle: p.subtitle,
       body: p.body,
-      data: {
-        ...p.data,
-        lov: { kind: p.kind, id: p.id, scope, hash: r.hash, next: r.next },
-      },
-      categoryIdentifier:
-        k.actions?.length || k.hiddenPreview ? p.kind : undefined,
+      data: { ...p.data, lov: { kind: p.kind, id: p.id, scope, hash: r.hash, next: r.next } },
+      categoryIdentifier: k.actions?.length || k.hiddenPreview ? p.kind : undefined,
       threadIdentifier: k.thread ?? p.kind,
       interruptionLevel: k.interruption ?? "active",
       sound: k.sound === false ? false : "default",
@@ -220,59 +190,20 @@ export function defineNotifications<K extends string>(
     const base = identifier(scope, p.id);
     const channelId = Platform.OS === "android" ? p.kind : undefined;
     const at = p.at;
-    const hash = JSON.stringify([
-      p.kind,
-      p.title,
-      p.subtitle,
-      p.body,
-      p.data,
-      at instanceof Date ? at.getTime() : at,
-    ]);
+    const hash = JSON.stringify([p.kind, p.title, p.subtitle, p.body, p.data, at instanceof Date ? at.getTime() : at]);
     if (at instanceof Date) {
       // A moment already past is not delivered late.
       if (at.getTime() <= now.getTime() + 1000) return [];
-      return [
-        {
-          identifier: base,
-          hash,
-          next: at.getTime(),
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.DATE,
-            date: at,
-            channelId,
-          },
-        },
-      ];
+      return [{ identifier: base, hash, next: at.getTime(), trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId } }];
     }
     const { hour, minute } = at.daily;
     if (!at.from || nextOccurrence(hour, minute, now) >= at.from) {
-      return [
-        {
-          identifier: base,
-          hash,
-          next: { hour, minute },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.DAILY,
-            hour,
-            minute,
-            channelId,
-          },
-        },
-      ];
+      return [{ identifier: base, hash, next: { hour, minute }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute, channelId } }];
     }
     const days: Request[] = [];
     let d = nextOccurrence(hour, minute, at.from);
     for (let i = 0; i < SKIP_DAYS; i++, d = nextOccurrence(hour, minute, d)) {
-      days.push({
-        identifier: `${base}#${i}`,
-        hash,
-        next: d.getTime(),
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: d,
-          channelId,
-        },
-      });
+      days.push({ identifier: `${base}#${i}`, hash, next: d.getTime(), trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: d, channelId } });
     }
     return days;
   }
@@ -281,9 +212,7 @@ export function defineNotifications<K extends string>(
   async function sync(scope: string, list: Planned<K>[]) {
     const now = new Date();
     const wanted = new Map<string, { p: Planned<K>; r: Request }>();
-    for (const p of list)
-      for (const r of requestsFor(scope, p, now))
-        wanted.set(r.identifier, { p, r });
+    for (const p of list) for (const r of requestsFor(scope, p, now)) wanted.set(r.identifier, { p, r });
     const planned = new Set(list.map((p) => identifier(scope, p.id)));
     const pending = await Notifications.getAllScheduledNotificationsAsync();
     const kept = new Set<string>();
@@ -291,24 +220,18 @@ export function defineNotifications<K extends string>(
       const id = req.identifier;
       if (id.startsWith(`${SNOOZED}${scope}:`)) {
         // A snooze lives as long as the thing it snoozes.
-        if (!planned.has(MANAGED + id.slice(SNOOZED.length)))
-          await Notifications.cancelScheduledNotificationAsync(id);
+        if (!planned.has(MANAGED + id.slice(SNOOZED.length))) await Notifications.cancelScheduledNotificationAsync(id);
         continue;
       }
       if (!id.startsWith(`${MANAGED}${scope}:`)) continue;
       const want = wanted.get(id);
-      const hash = (req.content.data?.lov as { hash?: string } | undefined)
-        ?.hash;
+      const hash = (req.content.data?.lov as { hash?: string } | undefined)?.hash;
       if (want && hash === want.r.hash) kept.add(id);
       else await Notifications.cancelScheduledNotificationAsync(id);
     }
     for (const [id, { p, r }] of wanted) {
       if (kept.has(id)) continue;
-      await Notifications.scheduleNotificationAsync({
-        identifier: id,
-        content: contentFor(scope, p, r),
-        trigger: r.trigger,
-      });
+      await Notifications.scheduleNotificationAsync({ identifier: id, content: contentFor(scope, p, r), trigger: r.trigger });
     }
   }
 
@@ -325,15 +248,12 @@ export function defineNotifications<K extends string>(
   /** The thing behind `id` is finished: drop its snoozes and take its delivered notifications out of the list. */
   async function done(id: string, scope = "app") {
     if (!native) return;
-    await Notifications.cancelScheduledNotificationAsync(
-      `${SNOOZED}${scope}:${id}`,
-    );
+    await Notifications.cancelScheduledNotificationAsync(`${SNOOZED}${scope}:${id}`);
     const shown = await Notifications.getPresentedNotificationsAsync();
     for (const n of shown) {
       const c = n.request.content;
       const lov = c.data?.lov as { id?: string } | undefined;
-      if ((lov?.id ?? c.data?.id) === id)
-        await Notifications.dismissNotificationAsync(n.request.identifier);
+      if ((lov?.id ?? c.data?.id) === id) await Notifications.dismissNotificationAsync(n.request.identifier);
     }
   }
 
@@ -346,11 +266,7 @@ export function defineNotifications<K extends string>(
   async function onResponse(r: Notifications.NotificationResponse) {
     const n = r.notification;
     const key = `${n.request.identifier}|${n.date}|${r.actionIdentifier}`;
-    if (
-      handled.has(key) ||
-      r.actionIdentifier === "com.apple.UNNotificationDismissActionIdentifier"
-    )
-      return;
+    if (handled.has(key) || r.actionIdentifier === "com.apple.UNNotificationDismissActionIdentifier") return;
     handled.add(key);
     const c = n.request.content;
     const kind = kindOf(c);
@@ -370,21 +286,10 @@ export function defineNotifications<K extends string>(
           title: c.title,
           subtitle: c.subtitle,
           body: c.body,
-          data: {
-            ...data,
-            lov: {
-              ...lov,
-              kind,
-              id,
-              scope,
-              next: Date.now() + action.snoozeMinutes * 60_000,
-              snoozed: true,
-            },
-          },
+          data: { ...data, lov: { ...lov, kind, id, scope, next: Date.now() + action.snoozeMinutes * 60_000, snoozed: true } },
           categoryIdentifier: c.categoryIdentifier ?? undefined,
           threadIdentifier: c.threadIdentifier ?? undefined,
-          interruptionLevel:
-            "interruptionLevel" in c ? c.interruptionLevel : undefined,
+          interruptionLevel: "interruptionLevel" in c ? c.interruptionLevel : undefined,
           sound: k?.sound === false ? false : "default",
         },
         // The kind's own channel, so a snooze keeps the importance and the mute the person set for it.
@@ -411,14 +316,8 @@ export function defineNotifications<K extends string>(
   if (native) {
     Notifications.setNotificationHandler({
       handleNotification: async (n) => {
-        const silent =
-          kinds[kindOf(n.request.content) as K]?.whileOpen === "silent";
-        return {
-          shouldShowBanner: !silent,
-          shouldShowList: !silent,
-          shouldPlaySound: !silent,
-          shouldSetBadge: false,
-        };
+        const silent = kinds[kindOf(n.request.content) as K]?.whileOpen === "silent";
+        return { shouldShowBanner: !silent, shouldShowList: !silent, shouldPlaySound: !silent, shouldSetBadge: false };
       },
     });
     for (const [kind, k] of Object.entries(kinds) as [K, NotificationKind][]) {
@@ -428,10 +327,7 @@ export function defineNotifications<K extends string>(
           (k.actions ?? []).map((a) => ({
             identifier: a.id,
             buttonTitle: a.title,
-            options: {
-              opensAppToForeground: !!a.opensApp,
-              isDestructive: !!a.destructive,
-            },
+            options: { opensAppToForeground: !!a.opensApp, isDestructive: !!a.destructive },
           })),
           { previewPlaceholder: k.hiddenPreview },
         );
@@ -456,10 +352,7 @@ export function defineNotifications<K extends string>(
 
   const api = {
     /** Keeps this scope's pending notifications equal to `list` while permission allows. */
-    useSchedule(
-      list: Planned<K>[],
-      { scope = "app" }: { scope?: string } = {},
-    ) {
+    useSchedule(list: Planned<K>[], { scope = "app" }: { scope?: string } = {}) {
       const { allowed } = useNotificationPermission();
       const key = JSON.stringify(list);
       const latest = useRef(list);
@@ -487,51 +380,28 @@ export function defineNotifications<K extends string>(
     },
     done,
     /** Pending notifications under `scope`, soonest first, for a "next reminder" line. */
-    async upcoming(
-      scope = "app",
-    ): Promise<{ id: string; title: string; at: Date; snoozed: boolean }[]> {
+    async upcoming(scope = "app"): Promise<{ id: string; title: string; at: Date; snoozed: boolean }[]> {
       if (!native) return [];
       const now = new Date();
       const pending = await Notifications.getAllScheduledNotificationsAsync();
       return pending
-        .filter(
-          (r) =>
-            r.identifier.startsWith(`${MANAGED}${scope}:`) ||
-            r.identifier.startsWith(`${SNOOZED}${scope}:`),
-        )
+        .filter((r) => r.identifier.startsWith(`${MANAGED}${scope}:`) || r.identifier.startsWith(`${SNOOZED}${scope}:`))
         .map((r) => {
-          const lov = r.content.data?.lov as {
-            id: string;
-            next: Request["next"];
-            snoozed?: boolean;
-          };
-          const at =
-            typeof lov.next === "number"
-              ? new Date(lov.next)
-              : nextOccurrence(lov.next.hour, lov.next.minute, now);
-          return {
-            id: lov.id,
-            title: r.content.title ?? "",
-            at,
-            snoozed: !!lov.snoozed,
-          };
+          const lov = r.content.data?.lov as { id: string; next: Request["next"]; snoozed?: boolean };
+          const at = typeof lov.next === "number" ? new Date(lov.next) : nextOccurrence(lov.next.hour, lov.next.minute, now);
+          return { id: lov.id, title: r.content.title ?? "", at, snoozed: !!lov.snoozed };
         })
         .sort((a, b) => a.at.getTime() - b.at.getTime());
     },
     /** `upcoming(scope)`, refreshed after every change. */
     useUpcoming(scope = "app") {
-      const [list, setList] = useState<
-        { id: string; title: string; at: Date; snoozed: boolean }[]
-      >([]);
+      const [list, setList] = useState<{ id: string; title: string; at: Date; snoozed: boolean }[]>([]);
       useEffect(() => {
         const read = () => api.upcoming(scope).then(setList);
         read();
         changed.add(read);
         // Delivered one-offs leave the pending list without an event.
-        const sub = AppState.addEventListener(
-          "change",
-          (s) => s === "active" && read(),
-        );
+        const sub = AppState.addEventListener("change", (s) => s === "active" && read());
         return () => {
           changed.delete(read);
           sub.remove();
@@ -542,4 +412,3 @@ export function defineNotifications<K extends string>(
   };
   return api;
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

@@ -8,12 +8,7 @@ export function HeaderActions({ actions, tint }: HeaderActionsProps) {
     <Stack.Toolbar placement="right">
       {actions.map((action) =>
         action.menu ? (
-          <Stack.Toolbar.Menu
-            key={action.label}
-            icon={action.icon}
-            accessibilityLabel={action.label}
-            tintColor={tint}
-          >
+          <Stack.Toolbar.Menu key={action.label} icon={action.icon} accessibilityLabel={action.label} tintColor={tint}>
             {action.menu.map((item) => (
               <Stack.Toolbar.MenuAction
                 key={item.label}
@@ -38,4 +33,3 @@ export function HeaderActions({ actions, tint }: HeaderActionsProps) {
     </Stack.Toolbar>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

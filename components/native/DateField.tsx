@@ -9,25 +9,13 @@ import type { DateFieldProps } from "./types";
 const two = (n: number) => String(n).padStart(2, "0");
 
 /** Web: the browser's own date or time input. The day changes in date mode and the time of day in time mode. */
-export function DateField({
-  label,
-  value,
-  onChange,
-  mode = "date",
-}: DateFieldProps) {
+export function DateField({ label, value, onChange, mode = "date" }: DateFieldProps) {
   const c = useThemeColors();
   const scheme = useAppColorScheme();
   const time = mode === "time";
   const shown = time
-    ? value.toLocaleTimeString(undefined, {
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    : value.toLocaleDateString(undefined, {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
+    ? value.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : value.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   const field = time
     ? `${two(value.getHours())}:${two(value.getMinutes())}`
     : `${value.getFullYear()}-${two(value.getMonth() + 1)}-${two(value.getDate())}`;
@@ -48,17 +36,8 @@ export function DateField({
             type: time ? "time" : "date",
             value: field,
             "aria-label": label,
-            onChange: (e: { target: { value: string } }) =>
-              pick(e.target.value),
-            style: {
-              font: "inherit",
-              fontSize: 15,
-              color: c.foreground,
-              background: "transparent",
-              border: 0,
-              padding: 0,
-              colorScheme: scheme,
-            },
+            onChange: (e: { target: { value: string } }) => pick(e.target.value),
+            style: { font: "inherit", fontSize: 15, color: c.foreground, background: "transparent", border: 0, padding: 0, colorScheme: scheme },
           })
         ) : (
           <Text className="text-[15px]">{shown}</Text>
@@ -67,4 +46,3 @@ export function DateField({
     </View>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

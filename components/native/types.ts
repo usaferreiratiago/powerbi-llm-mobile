@@ -181,14 +181,10 @@ interface HeaderButton {
  * A menu with `icon: "ellipsis.circle"` is the screen's overflow menu, Android's `more_vert`.
  */
 export type HeaderAction = HeaderButton &
-  (
-    | { onPress: () => void; menu?: undefined }
-    | { menu: HeaderMenuItem[]; onPress?: undefined }
-  );
+  ({ onPress: () => void; menu?: undefined } | { menu: HeaderMenuItem[]; onPress?: undefined });
 
 export interface HeaderActionsProps {
   actions: HeaderAction[];
   /** Icon color; defaults to the theme's foreground. */
   tint?: string;
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

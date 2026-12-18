@@ -5,26 +5,18 @@
 import type { ComponentType } from "react";
 import type { ViewProps } from "react-native";
 
-import type {
-    Availability,
-    ButtonEvent,
-    ButtonName,
-    ControllerInfo,
-    PadElement,
-    PadSource,
-    StickEvent,
-} from "./types";
+import type { Availability, ButtonEvent, ButtonName, ControllerInfo, PadElement, PadSource, StickEvent } from "./types";
 
 export { BUTTONS, PAD } from "./types";
 export type {
-    Availability,
-    ButtonEvent,
-    ButtonName,
-    ControllerInfo,
-    PadElement,
-    PadSource,
-    StickEvent,
-    StickName
+  Availability,
+  ButtonEvent,
+  ButtonName,
+  ControllerInfo,
+  PadElement,
+  PadSource,
+  StickEvent,
+  StickName,
 } from "./types";
 
 export function getPadId(): number {
@@ -45,24 +37,14 @@ const none = { remove() {} };
 
 export const GameController = {
   isLinked: false,
-  getAvailability: (): Availability => ({
-    virtual: false,
-    touch: false,
-    physicalConnected: false,
-  }),
+  getAvailability: (): Availability => ({ virtual: false, touch: false, physicalConnected: false }),
   getActiveSource: (): PadSource => "none",
   describeControllers: (): ControllerInfo[] => [],
   setPhysicalTakesOver: (_on: boolean): Promise<void> | undefined => undefined,
   now: () => performance.now() / 1000,
-  onStick: (
-    _listener: (event: StickEvent) => void,
-  ): { remove(): void } | undefined => none,
-  onButton: (
-    _listener: (event: ButtonEvent) => void,
-  ): { remove(): void } | undefined => none,
-  onControllerChange: (
-    _listener: (event: { source: PadSource }) => void,
-  ): { remove(): void } | undefined => none,
+  onStick: (_listener: (event: StickEvent) => void): { remove(): void } | undefined => none,
+  onButton: (_listener: (event: ButtonEvent) => void): { remove(): void } | undefined => none,
+  onControllerChange: (_listener: (event: { source: PadSource }) => void): { remove(): void } | undefined => none,
 };
 
 export function useVirtualController(
@@ -72,11 +54,6 @@ export function useVirtualController(
   return { available: false, source: "none", error: null };
 }
 
-type TouchControlsProps = ViewProps & {
-  elements: PadElement[];
-  hapticButtons?: ButtonName[];
-};
+type TouchControlsProps = ViewProps & { elements: PadElement[]; hapticButtons?: ButtonName[] };
 
 export const TouchControls: ComponentType<TouchControlsProps> | null = null;
-
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

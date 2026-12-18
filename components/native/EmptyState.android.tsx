@@ -1,15 +1,5 @@
-import {
-    Box,
-    Button,
-    Text as ComposeText,
-    Icon,
-} from "@expo/ui/jetpack-compose";
-import {
-    background,
-    clip,
-    Shapes,
-    size,
-} from "@expo/ui/jetpack-compose/modifiers";
+import { Box, Button, Icon, Text as ComposeText } from "@expo/ui/jetpack-compose";
+import { background, clip, Shapes, size } from "@expo/ui/jetpack-compose/modifiers";
 import { StyleSheet, Text, View } from "react-native";
 
 import { useMaterial } from "@/lib/material";
@@ -35,71 +25,35 @@ function shapeFor(name: string) {
 }
 
 /** The symbol in an expressive shape on a tonal container, a headline, a line of body and one filled button. */
-export function EmptyState({
-  title,
-  systemImage,
-  description,
-  action,
-}: EmptyStateProps) {
+export function EmptyState({ title, systemImage, description, action }: EmptyStateProps) {
   const c = useThemeColors();
   const m = useMaterial();
   const symbol = systemImage ? materialSymbol(systemImage) : undefined;
   const icon = useMaterialIcon(symbol, 48);
   return (
-    <View
-      style={{
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        padding: space.margin,
-      }}
-    >
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: space.margin }}>
       {symbol ? (
-        <View
-          importantForAccessibility="no-hide-descendants"
-          style={{ marginBottom: 24 }}
-        >
+        <View importantForAccessibility="no-hide-descendants" style={{ marginBottom: 24 }}>
           <NativeHost matchContents>
             <Box
               contentAlignment="center"
-              modifiers={[
-                size(96, 96),
-                clip(shapeFor(symbol)),
-                background(m?.primaryContainer ?? c.muted),
-              ]}
+              modifiers={[size(96, 96), clip(shapeFor(symbol)), background(m?.primaryContainer ?? c.muted)]}
             >
-              {icon ? (
-                <Icon
-                  source={icon}
-                  size={48}
-                  tint={m?.onPrimaryContainer ?? c.foreground}
-                />
-              ) : null}
+              {icon ? <Icon source={icon} size={48} tint={m?.onPrimaryContainer ?? c.foreground} /> : null}
             </Box>
           </NativeHost>
         </View>
       ) : null}
-      <Text
-        accessibilityRole="header"
-        style={[styles.title, { color: c.foreground }]}
-      >
+      <Text accessibilityRole="header" style={[styles.title, { color: c.foreground }]}>
         {title}
       </Text>
       {description ? (
-        <Text style={[styles.description, { color: c.mutedForeground }]}>
-          {description}
-        </Text>
+        <Text style={[styles.description, { color: c.mutedForeground }]}>{description}</Text>
       ) : null}
       {action ? (
         <View style={{ marginTop: 24 }}>
           <NativeHost matchContents>
-            <Button
-              onClick={action.onPress}
-              colors={{
-                containerColor: c.primary,
-                contentColor: c.primaryForeground,
-              }}
-            >
+            <Button onClick={action.onPress} colors={{ containerColor: c.primary, contentColor: c.primaryForeground }}>
               <ComposeText>{action.label}</ComposeText>
             </Button>
           </NativeHost>
@@ -110,18 +64,6 @@ export function EmptyState({
 }
 
 const styles = StyleSheet.create({
-  title: {
-    fontSize: 24,
-    lineHeight: 32,
-    fontWeight: "500",
-    textAlign: "center",
-  },
-  description: {
-    marginTop: 8,
-    maxWidth: 360,
-    fontSize: 16,
-    lineHeight: 24,
-    textAlign: "center",
-  },
+  title: { fontSize: 24, lineHeight: 32, fontWeight: "500", textAlign: "center" },
+  description: { marginTop: 8, maxWidth: 360, fontSize: 16, lineHeight: 24, textAlign: "center" },
 });
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

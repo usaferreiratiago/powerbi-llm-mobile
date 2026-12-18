@@ -26,7 +26,7 @@ export type {
   OSControl,
   OSInvocation,
   OSQuickAction,
-  OSSource
+  OSSource,
 } from "./os.types";
 
 type ControlEvent = {
@@ -44,8 +44,7 @@ type LovableControlsModule = {
   removeEvents(ids: string[]): void;
 };
 
-const Controls =
-  requireOptionalNativeModule<LovableControlsModule>("LovableControls");
+const Controls = requireOptionalNativeModule<LovableControlsModule>("LovableControls");
 
 /** True in a shell built with `LovableControls`; quick actions need only expo-quick-actions. */
 export const isOSAvailable = Controls != null;
@@ -88,25 +87,17 @@ function deliver(invocation: OSInvocation) {
 }
 
 function fromQuickAction(item: QuickParams | undefined) {
-  if (item?.params?.action)
-    deliver({ kind: "action", id: item.params.action, source: "quickAction" });
-  if (item?.params?.route)
-    deliver({ kind: "open", route: item.params.route, source: "quickAction" });
+  if (item?.params?.action) deliver({ kind: "action", id: item.params.action, source: "quickAction" });
+  if (item?.params?.route) deliver({ kind: "open", route: item.params.route, source: "quickAction" });
 }
 
 function drainControls() {
   if (!Controls) return;
   const events = Controls.getState().events;
   for (const e of events) {
-    if (e.kind === "open" && e.action)
-      deliver({ kind: "open", route: e.action, source: "control" });
+    if (e.kind === "open" && e.action) deliver({ kind: "open", route: e.action, source: "control" });
     else if (e.action)
-      deliver({
-        kind: "action",
-        id: e.action,
-        source: "control",
-        value: e.kind === "toggle" ? e.value : undefined,
-      });
+      deliver({ kind: "action", id: e.action, source: "control", value: e.kind === "toggle" ? e.value : undefined });
   }
   if (events.length) Controls.removeEvents(events.map((e) => e.id));
 }
@@ -118,17 +109,11 @@ export function useSystemInvocations(open: (route: string) => void) {
   useEffect(() => {
     drainControls();
     fromQuickAction(QuickActions.initial as QuickParams | undefined);
-    const quick = QuickActions.addListener((item) =>
-      fromQuickAction(item as QuickParams),
-    );
-    const app = AppState.addEventListener(
-      "change",
-      (state) => state === "active" && drainControls(),
-    );
+    const quick = QuickActions.addListener((item) => fromQuickAction(item as QuickParams));
+    const app = AppState.addEventListener("change", (state) => state === "active" && drainControls());
     return () => {
       quick.remove();
       app.remove();
     };
   }, []);
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */

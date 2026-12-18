@@ -15,40 +15,15 @@ function clock(ms: number): string {
 
 function relative(ms: number): string {
   const s = Math.round(Math.abs(ms) / 1000);
-  const parts =
-    s >= 3600
-      ? [`${Math.floor(s / 3600)} hr`, `${Math.floor((s % 3600) / 60)} min`]
-      : s >= 60
-        ? [`${Math.floor(s / 60)} min`, `${s % 60} sec`]
-        : [`${s} sec`];
+  const parts = s >= 3600 ? [`${Math.floor(s / 3600)} hr`, `${Math.floor((s % 3600) / 60)} min`] : s >= 60 ? [`${Math.floor(s / 60)} min`, `${s % 60} sec`] : [`${s} sec`];
   return parts.join(", ");
 }
 
-type Style = Pick<
-  CountdownProps,
-  "size" | "weight" | "design" | "color" | "prefix" | "suffix"
->;
+type Style = Pick<CountdownProps, "size" | "weight" | "design" | "color" | "prefix" | "suffix">;
 
-function Shown({
-  text,
-  size = 17,
-  weight = "regular",
-  design,
-  color,
-  prefix = "",
-  suffix = "",
-}: Style & { text: string }) {
+function Shown({ text, size = 17, weight = "regular", design, color, prefix = "", suffix = "" }: Style & { text: string }) {
   const c = useThemeColors();
-  const fontWeight =
-    weight === "regular"
-      ? "400"
-      : weight === "medium"
-        ? "500"
-        : weight === "semibold"
-          ? "600"
-          : weight === "bold"
-            ? "700"
-            : "800";
+  const fontWeight = weight === "regular" ? "400" : weight === "medium" ? "500" : weight === "semibold" ? "600" : weight === "bold" ? "700" : "800";
   return (
     <Text
       style={{
@@ -66,13 +41,7 @@ function Shown({
   );
 }
 
-export function Countdown({
-  to,
-  from: _from,
-  pausedAt,
-  onEnd,
-  ...style
-}: CountdownProps) {
+export function Countdown({ to, from: _from, pausedAt, onEnd, ...style }: CountdownProps) {
   const now = useNow("second");
   // A paused countdown has no end to reach.
   useAtTime(pausedAt ? undefined : to, onEnd);
@@ -80,21 +49,9 @@ export function Countdown({
   return <Shown {...style} text={clock(Math.max(0, to.getTime() - at))} />;
 }
 
-export function LiveTime({
-  date,
-  format = "relative",
-  ...style
-}: LiveTimeProps) {
+export function LiveTime({ date, format = "relative", ...style }: LiveTimeProps) {
   const now = useNow("second");
   const ms = date.getTime() - now.getTime();
-  const text =
-    format === "timer"
-      ? clock(ms)
-      : format === "offset"
-        ? `${ms >= 0 ? "+" : "−"}${relative(ms)}`
-        : ms >= 0
-          ? `in ${relative(ms)}`
-          : `${relative(ms)} ago`;
+  const text = format === "timer" ? clock(ms) : format === "offset" ? `${ms >= 0 ? "+" : "−"}${relative(ms)}` : ms >= 0 ? `in ${relative(ms)}` : `${relative(ms)} ago`;
   return <Shown {...style} text={text} />;
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
