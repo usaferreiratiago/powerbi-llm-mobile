@@ -7,7 +7,17 @@ import { View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
-import { Banner, Btn, Card, ErrorBox, Field, icons, Screen, SectionTitle, SkeletonRows } from "@/features/ui";
+import {
+  Banner,
+  Btn,
+  Card,
+  ErrorBox,
+  Field,
+  icons,
+  Screen,
+  SectionTitle,
+  SkeletonRows,
+} from "@/features/ui";
 import { qk } from "@/lib/api";
 import { pickImage } from "@/lib/files";
 import { errorMessage, http, orgPath } from "@/lib/http";
@@ -25,7 +35,15 @@ interface CompanyProfile {
   description: string | null;
 }
 
-const EMPTY = { name: "", logoUrl: "", legalName: "", website: "", industry: "", taxId: "", description: "" };
+const EMPTY = {
+  name: "",
+  logoUrl: "",
+  legalName: "",
+  website: "",
+  industry: "",
+  taxId: "",
+  description: "",
+};
 const MAX_LOGO_BYTES = 1_000_000;
 
 export default function CompanyScreen() {
@@ -65,7 +83,9 @@ export default function CompanyScreen() {
       });
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: qk.feature(orgId, "/company") });
+      void queryClient.invalidateQueries({
+        queryKey: qk.feature(orgId, "/company"),
+      });
       void queryClient.invalidateQueries({ queryKey: qk.me });
       toast.show({ message: t("Company profile saved") });
     },
@@ -95,41 +115,125 @@ export default function CompanyScreen() {
       onRefresh={() => void company.refetch()}
     >
       {company.isLoading ? <SkeletonRows /> : null}
-      {company.error ? <ErrorBox message={errorMessage(company.error)} retryLabel={t("Retry")} onRetry={() => void company.refetch()} /> : null}
-      {!canAdmin ? <Banner tone="info">{t("Only admins and owners can edit the company profile.")}</Banner> : null}
-      {save.error ? <Banner tone="error">{errorMessage(save.error)}</Banner> : null}
+      {company.error ? (
+        <ErrorBox
+          message={errorMessage(company.error)}
+          retryLabel={t("Retry")}
+          onRetry={() => void company.refetch()}
+        />
+      ) : null}
+      {!canAdmin ? (
+        <Banner tone="info">
+          {t("Only admins and owners can edit the company profile.")}
+        </Banner>
+      ) : null}
+      {save.error ? (
+        <Banner tone="error">{errorMessage(save.error)}</Banner>
+      ) : null}
 
       <Card>
         <SectionTitle>{t("Logo")}</SectionTitle>
         <View className="flex-row items-center gap-inset">
           {v.logoUrl ? (
-            <Image source={{ uri: v.logoUrl }} accessibilityLabel={t("Company logo")} style={{ width: 72, height: 72, borderRadius: 12 }} contentFit="contain" />
+            <Image
+              source={{ uri: v.logoUrl }}
+              accessibilityLabel={t("Company logo")}
+              style={{ width: 72, height: 72, borderRadius: 12 }}
+              contentFit="contain"
+            />
           ) : (
             <View className="h-[72px] w-[72px] rounded-card bg-muted" />
           )}
           {canAdmin ? (
             <View className="flex-1 gap-stack">
-              <Btn small variant="secondary" label={t("Choose image")} icon={icons.upload} onPress={() => void chooseLogo()} />
-              {v.logoUrl ? <Btn small variant="ghost" label={t("Remove")} icon={icons.trash} onPress={() => form.set("logoUrl")("")} /> : null}
+              <Btn
+                small
+                variant="secondary"
+                label={t("Choose image")}
+                icon={icons.upload}
+                onPress={() => void chooseLogo()}
+              />
+              {v.logoUrl ? (
+                <Btn
+                  small
+                  variant="ghost"
+                  label={t("Remove")}
+                  icon={icons.trash}
+                  onPress={() => form.set("logoUrl")("")}
+                />
+              ) : null}
             </View>
           ) : null}
         </View>
         {canAdmin ? (
-          <Field label={t("Logo URL")} value={v.logoUrl.startsWith("data:") ? "" : v.logoUrl} onChangeText={form.set("logoUrl")} keyboardType="url" placeholder="https://" />
+          <Field
+            label={t("Logo URL")}
+            value={v.logoUrl.startsWith("data:") ? "" : v.logoUrl}
+            onChangeText={form.set("logoUrl")}
+            keyboardType="url"
+            placeholder="https://"
+          />
         ) : null}
       </Card>
 
       <Card>
         <SectionTitle>{t("Profile")}</SectionTitle>
-        <Field label={t("Name")} value={v.name} onChangeText={form.set("name")} editable={canAdmin} autoCapitalize="words" />
-        <Field label={t("Legal name")} value={v.legalName} onChangeText={form.set("legalName")} editable={canAdmin} autoCapitalize="words" />
-        <Field label={t("Website")} value={v.website} onChangeText={form.set("website")} editable={canAdmin} keyboardType="url" />
-        <Field label={t("Industry")} value={v.industry} onChangeText={form.set("industry")} editable={canAdmin} autoCapitalize="sentences" />
-        <Field label={t("Tax ID")} value={v.taxId} onChangeText={form.set("taxId")} editable={canAdmin} mono />
-        <Field label={t("Description")} value={v.description} onChangeText={form.set("description")} editable={canAdmin} area autoCapitalize="sentences" />
+        <Field
+          label={t("Name")}
+          value={v.name}
+          onChangeText={form.set("name")}
+          editable={canAdmin}
+          autoCapitalize="words"
+        />
+        <Field
+          label={t("Legal name")}
+          value={v.legalName}
+          onChangeText={form.set("legalName")}
+          editable={canAdmin}
+          autoCapitalize="words"
+        />
+        <Field
+          label={t("Website")}
+          value={v.website}
+          onChangeText={form.set("website")}
+          editable={canAdmin}
+          keyboardType="url"
+        />
+        <Field
+          label={t("Industry")}
+          value={v.industry}
+          onChangeText={form.set("industry")}
+          editable={canAdmin}
+          autoCapitalize="sentences"
+        />
+        <Field
+          label={t("Tax ID")}
+          value={v.taxId}
+          onChangeText={form.set("taxId")}
+          editable={canAdmin}
+          mono
+        />
+        <Field
+          label={t("Description")}
+          value={v.description}
+          onChangeText={form.set("description")}
+          editable={canAdmin}
+          area
+          autoCapitalize="sentences"
+        />
       </Card>
 
-      {canAdmin ? <Btn label={t("Save")} loading={save.isPending} disabled={!v.name.trim()} onPress={() => save.mutate()} /> : null}
+      {canAdmin ? (
+        <Btn
+          label={t("Save")}
+          loading={save.isPending}
+          disabled={!v.name.trim()}
+          onPress={() => save.mutate()}
+        />
+      ) : null}
     </Screen>
   );
+}
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }
