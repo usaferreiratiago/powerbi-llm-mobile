@@ -8,21 +8,21 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Badge,
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    confirm,
-    ErrorBox,
-    Field,
-    icons,
-    KeyValue,
-    Screen,
-    SectionTitle,
-    SelectField,
-    SkeletonRows,
+  Badge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  confirm,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  SectionTitle,
+  SelectField,
+  SkeletonRows,
 } from "@/features/ui";
 import { qk } from "@/lib/api";
 import { asList, enc, errorMessage, http, orgPath } from "@/lib/http";
@@ -410,5 +410,4 @@ export default function AiScreen() {
     </Screen>
   );
 }
-
 /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
