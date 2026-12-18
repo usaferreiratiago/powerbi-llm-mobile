@@ -21,12 +21,12 @@ import type { OSConfig, OSControl, OSInvocation } from "./os.types";
 
 export { isPublishedRoute, onOSAction, useOSAction } from "./os.shared";
 export type {
-    OSActionHandler,
-    OSConfig,
-    OSControl,
-    OSInvocation,
-    OSQuickAction,
-    OSSource
+  OSActionHandler,
+  OSConfig,
+  OSControl,
+  OSInvocation,
+  OSQuickAction,
+  OSSource
 } from "./os.types";
 
 type ControlEvent = {
