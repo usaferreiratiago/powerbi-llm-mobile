@@ -58,7 +58,7 @@ export const session = {
       update({
         ready: true,
         token: token || null,
-        apiUrl: apiUrl || DEFAULT_API_URL,
+        apiUrl: DEFAULT_API_URL,
         orgId: orgId || null,
       });
     } catch {
