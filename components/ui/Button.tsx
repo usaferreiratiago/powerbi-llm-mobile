@@ -1,25 +1,25 @@
 import {
-    BottomSheet,
-    Button,
-    Host,
-    Image,
-    Text,
-    VStack,
+  BottomSheet,
+  Button,
+  Host,
+  Image,
+  Text,
+  VStack,
 } from "@expo/ui/swift-ui";
 import {
-    buttonStyle,
-    controlSize,
-    font,
-    foregroundStyle,
-    frame,
-    multilineTextAlignment,
-    padding,
-    presentationDragIndicator,
-    tint,
+  buttonStyle,
+  controlSize,
+  font,
+  foregroundStyle,
+  frame,
+  multilineTextAlignment,
+  padding,
+  presentationDragIndicator,
+  tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { StyleSheet } from "react-native";
 
-import { useThemeColors } from "@/lib/theme";
+import { useThemeColors } from "@/theme";
 
 import { type NotificationPrimerProps, usePrimer } from "./primer";
 
