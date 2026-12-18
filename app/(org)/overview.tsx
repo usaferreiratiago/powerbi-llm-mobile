@@ -1,0 +1,188 @@
+// Overview: governance health at a glance.
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
+import { Pressable, Text, View } from "react-native";
+
+import {
+    Body,
+    Btn,
+    Card,
+    EmptyState,
+    ErrorBox,
+    formatDate,
+    Icon,
+    icons,
+    Screen,
+    SectionTitle,
+    SkeletonRows,
+    StatTile,
+    StatusBadge,
+} from "@/features/ui";
+import { api, qk } from "@/lib/api";
+import { asList, errorMessage, http, orgPath } from "@/lib/http";
+import { useThemeColors } from "@/lib/theme";
+import { useOrg } from "@/lib/use-org";
+
+const PIPELINE = [
+  { status: "Draft", hint: "Being defined" },
+  { status: "Enriched", hint: "Descriptions and synonyms added" },
+  { status: "Approved", hint: "Trusted by the LLM" },
+  { status: "Archived", hint: "No longer in use" },
+];
+
+export default function OverviewScreen() {
+  const { t, i18n } = useTranslation();
+  const router = useRouter();
+  const c = useThemeColors();
+  const { orgId, organization } = useOrg();
+  const enabled = !!orgId;
+
+  const models = useQuery({
+    queryKey: qk.models(orgId, 1),
+    queryFn: () => api.models(orgId, 1, 100),
+    enabled,
+  });
+  const glossary = useQuery({
+    queryKey: qk.glossary(orgId),
+    queryFn: () => api.glossary(orgId),
+    enabled,
+  });
+  const members = useQuery({
+    queryKey: qk.feature(orgId, "members"),
+    queryFn: async () =>
+      asList<unknown>(await http<unknown>("GET", `${orgPath(orgId)}/members`)),
+    enabled,
+  });
+
+  const items = models.data?.items ?? [];
+  const byStatus = items.reduce<Record<string, number>>((acc, model) => {
+    const key = model.status.toLowerCase();
+    return { ...acc, [key]: (acc[key] ?? 0) + 1 };
+  }, {});
+  const show = (value: number | undefined) =>
+    value === undefined ? "–" : value;
+  const refreshing =
+    models.isRefetching || glossary.isRefetching || members.isRefetching;
+
+  return (
+    <Screen
+      title={organization?.name ?? t("Overview")}
+      description={t("Governance health at a glance.")}
+      refreshing={refreshing}
+      onRefresh={() => {
+        void models.refetch();
+        void glossary.refetch();
+        void members.refetch();
+      }}
+    >
+      {models.error ? (
+        <ErrorBox
+          message={errorMessage(models.error)}
+          retryLabel={t("Retry")}
+          onRetry={() => void models.refetch()}
+        />
+      ) : null}
+
+      <View className="flex-row flex-wrap gap-item">
+        <StatTile
+          label={t("Semantic models")}
+          value={show(models.data?.total)}
+        />
+        <StatTile
+          label={t("Approved models")}
+          value={show(models.data ? (byStatus.approved ?? 0) : undefined)}
+        />
+        <StatTile
+          label={t("Glossary terms")}
+          value={show(glossary.data?.length)}
+        />
+        <StatTile label={t("Members")} value={show(members.data?.length)} />
+      </View>
+
+      <Card>
+        <View className="flex-row items-center justify-between">
+          <SectionTitle>{t("Recent models")}</SectionTitle>
+          <Btn
+            small
+            variant="ghost"
+            label={t("All")}
+            onPress={() => router.replace("/(org)/models")}
+          />
+        </View>
+        {models.isLoading ? (
+          <SkeletonRows rows={2} />
+        ) : items.length === 0 ? (
+          <EmptyState
+            icon={icons.database}
+            title={t("No models yet")}
+            hint={t(
+              "Register your first Power BI semantic model to start curating measures.",
+            )}
+            action={
+              <Btn
+                label={t("New model")}
+                icon={icons.plus}
+                onPress={() => router.replace("/(org)/models")}
+              />
+            }
+          />
+        ) : (
+          items.slice(0, 6).map((model, index) => (
+            <Pressable
+              key={model.id}
+              accessibilityRole="link"
+              accessibilityLabel={model.name}
+              onPress={() =>
+                router.push({
+                  pathname: "/(org)/models/[modelId]",
+                  params: { modelId: model.id },
+                })
+              }
+              className={`min-h-[56px] flex-row items-center gap-item py-stack active:opacity-70 ${index > 0 ? "border-t-hairline border-border" : ""}`}
+            >
+              <View className="flex-1">
+                <Text className="font-body-medium text-[15px] leading-[20px] text-foreground">
+                  {model.name}
+                </Text>
+                <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
+                  v{model.version} · {t("updated")}{" "}
+                  {formatDate(model.updatedAt, i18n.language)}
+                </Text>
+              </View>
+              <StatusBadge status={model.status} label={t(model.status)} />
+              <Icon
+                icon={icons.chevronRight}
+                size={16}
+                color={c.mutedForeground}
+              />
+            </Pressable>
+          ))
+        )}
+      </Card>
+
+      <Card>
+        <SectionTitle>{t("Pipeline")}</SectionTitle>
+        {PIPELINE.map((stage) => (
+          <View key={stage.status} className="flex-row items-center gap-item">
+            <View className="flex-1">
+              <Text className="font-body-medium text-[15px] leading-[20px] text-foreground">
+                {t(stage.status)}
+              </Text>
+              <Body muted className="text-[13px] leading-[18px]">
+                {t(stage.hint)}
+              </Body>
+            </View>
+            <Text
+              className="font-display text-[20px] leading-[26px] text-foreground"
+              style={{ fontVariant: ["tabular-nums"] }}
+            >
+              {models.data ? (byStatus[stage.status.toLowerCase()] ?? 0) : "–"}
+            </Text>
+          </View>
+        ))}
+      </Card>
+    </Screen>
+  );
+}
+/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
