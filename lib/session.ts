@@ -8,7 +8,9 @@ const TOKEN_KEY = "pbi-llm.token";
 const URL_KEY = "pbi-llm.apiUrl";
 const ORG_KEY = "pbi-llm.orgId";
 
-export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+export const DEFAULT_API_URL = (
+  process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.0.241:3000/api/v1"
+).replace(/\/+$/, "");
 
 interface SessionState {
   ready: boolean;
@@ -17,7 +19,12 @@ interface SessionState {
   orgId: string | null;
 }
 
-let state: SessionState = { ready: false, token: null, apiUrl: DEFAULT_API_URL, orgId: null };
+let state: SessionState = {
+  ready: false,
+  token: null,
+  apiUrl: DEFAULT_API_URL,
+  orgId: null,
+};
 const listeners = new Set<() => void>();
 
 function update(patch: Partial<SessionState>) {
@@ -26,10 +33,18 @@ function update(patch: Partial<SessionState>) {
 }
 
 const secure = {
-  get: (key: string) => (Platform.OS === "web" ? AsyncStorage.getItem(key) : SecureStore.getItemAsync(key)),
+  get: (key: string) =>
+    Platform.OS === "web"
+      ? AsyncStorage.getItem(key)
+      : SecureStore.getItemAsync(key),
   set: (key: string, value: string) =>
-    Platform.OS === "web" ? AsyncStorage.setItem(key, value) : SecureStore.setItemAsync(key, value),
-  remove: (key: string) => (Platform.OS === "web" ? AsyncStorage.removeItem(key) : SecureStore.deleteItemAsync(key)),
+    Platform.OS === "web"
+      ? AsyncStorage.setItem(key, value)
+      : SecureStore.setItemAsync(key, value),
+  remove: (key: string) =>
+    Platform.OS === "web"
+      ? AsyncStorage.removeItem(key)
+      : SecureStore.deleteItemAsync(key),
 };
 
 export const session = {
@@ -40,7 +55,12 @@ export const session = {
         AsyncStorage.getItem(URL_KEY),
         AsyncStorage.getItem(ORG_KEY),
       ]);
-      update({ ready: true, token: token || null, apiUrl: apiUrl || DEFAULT_API_URL, orgId: orgId || null });
+      update({
+        ready: true,
+        token: token || null,
+        apiUrl: apiUrl || DEFAULT_API_URL,
+        orgId: orgId || null,
+      });
     } catch {
       update({ ready: true });
     }
@@ -59,7 +79,11 @@ export const session = {
   },
   setOrgId(orgId: string | null) {
     update({ orgId });
-    void (orgId ? AsyncStorage.setItem(ORG_KEY, orgId) : AsyncStorage.removeItem(ORG_KEY)).catch(() => undefined);
+    void (
+      orgId
+        ? AsyncStorage.setItem(ORG_KEY, orgId)
+        : AsyncStorage.removeItem(ORG_KEY)
+    ).catch(() => undefined);
   },
   clear() {
     update({ token: null, orgId: null });
