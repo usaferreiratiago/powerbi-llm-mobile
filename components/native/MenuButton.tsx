@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
-import { Text } from "@/components/ui/Text";
+import { Text } from "@/components/ui/text";
 
 import type { MenuButtonProps } from "./types";
 

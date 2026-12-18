@@ -3,7 +3,7 @@
   "compilerOptions": {
     "strict": true,
     "lib": [
-      "ESNext"
+      "ESNext", "DOM"
     ],
     "paths": {
       "@/*": [

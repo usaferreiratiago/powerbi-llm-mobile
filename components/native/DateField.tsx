@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { Platform, View } from "react-native";
 
-import { Text } from "@/components/ui/Text";
+import { Text } from "@/components/ui/text";
 import { useAppColorScheme, useThemeColors } from "@/lib/theme";
 
 import type { DateFieldProps } from "./types";

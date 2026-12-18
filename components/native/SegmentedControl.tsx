@@ -1,6 +1,6 @@
 import { Pressable, View } from "react-native";
 
-import { Text } from "@/components/ui/Text";
+import { Text } from "@/components/ui/text";
 import { innerRadius, radius } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 

@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 import { space, useThemeColors } from "@/lib/theme";
 
 import type { EmptyStateProps } from "./types";
