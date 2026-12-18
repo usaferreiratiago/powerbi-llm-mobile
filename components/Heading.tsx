@@ -1,6 +1,6 @@
 import { View } from "react-native";
 
-import { Text } from "./text";
+import { Text } from "@/components/ui/text";
 
 interface HeadingProps {
   title: string;
