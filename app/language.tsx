@@ -1,7 +1,7 @@
 import { Screen } from "@/components/Screen";
 import { Card, Heading } from "@/components/UI";
-import { languageOptions, setAppLanguage } from "@/i18n/language";
-import { colors } from "@/theme/colors";
+import { languageOptions, setAppLanguage } from "@/src/i18n/language";
+import { colors } from "@/src/theme/colors";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, Text, View } from "react-native";

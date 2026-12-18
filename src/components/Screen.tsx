@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { colors } from '@/theme/colors';
+import { colors } from '@/src/theme/colors';
 
 export function Screen({ children, scroll = true }: PropsWithChildren<{ scroll?: boolean }>) {
   if (!scroll) return <View style={styles.root}>{children}</View>;

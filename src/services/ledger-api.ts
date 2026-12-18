@@ -1,8 +1,8 @@
-import { env } from '@/config/env';
-import { apiContract } from '@/config/api-contract';
+import { env } from '@/src/config/env';
+import { apiContract } from '@/src/config/api-contract';
 import { http } from './http';
 import { dashboardSummary, glossaryTerms, initialImprovements, models, profile } from './mock-data';
-import type { Improvement, SemanticModel } from '@/types/domain';
+import type { Improvement, SemanticModel } from '@/src/types/domain';
 
 export const ledgerApi = {
   async login(email: string, password: string) {

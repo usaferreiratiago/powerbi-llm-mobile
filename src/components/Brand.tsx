@@ -1,5 +1,5 @@
 import { View, Text, StyleSheet } from 'react-native';
-import { colors } from '@/theme/colors';
+import { colors } from '@/src/theme/colors';
 export function Brand({ compact = false }: { compact?: boolean }) {
   return <View style={styles.wrap}><View style={styles.mark}><View style={[styles.bar, styles.b1]} /><View style={[styles.bar, styles.b2]} /><View style={[styles.bar, styles.b3]} /></View><Text style={[styles.name, compact && styles.small]}>Ledger</Text></View>;
 }

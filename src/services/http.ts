@@ -2,8 +2,8 @@
 
 import axios from "axios";
 
-import { env } from "@/config/env";
-import { ACCESS_TOKEN_KEY, tokenStorage } from "@/services/storage";
+import { env } from "@/src/config/env";
+import { ACCESS_TOKEN_KEY, tokenStorage } from "@/src/services/storage";
 
 export const http = axios.create({
   baseURL: env.apiUrl,

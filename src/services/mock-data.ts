@@ -1,4 +1,4 @@
-import type { ChatMessage, DashboardSummary, GlossaryTerm, Improvement, SemanticModel, UserProfile } from '@/types/domain';
+import type { ChatMessage, DashboardSummary, GlossaryTerm, Improvement, SemanticModel, UserProfile } from '@/src/types/domain';
 
 export const dashboardSummary: DashboardSummary = {
   semanticModels: 12, measures: 248, glossaryTerms: 86, pendingImprovements: 14, modelHealth: 92,

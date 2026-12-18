@@ -1,8 +1,8 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors } from '@/theme/colors';
-import { radius } from '@/theme/spacing';
+import { colors } from '@/src/theme/colors';
+import { radius } from '@/src/theme/spacing';
 
 export function Heading({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
   return <View style={s.heading}><View style={{flex:1,gap:4}}><Text style={s.h1}>{title}</Text>{subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}</View>{right}</View>;
