@@ -1,0 +1,728 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Image, Text, View } from "react-native";
+
+import { Toggle } from "@/components/native";
+import { useToast } from "@/components/ui/Toast";
+import { trimmedOrUndefined, useForm, useOrgQuery } from "@/features/hooks";
+import {
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  EmptyState,
+  ErrorBox,
+  Field,
+  formatDate,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
+} from "@/features/ui";
+import { qk } from "@/lib/api";
+import { asList, enc, errorMessage, http } from "@/lib/http";
+import { meQuery, useOrg } from "@/lib/use-org";
+
+const ROLES = ["OWNER", "ADMIN", "EDITOR", "VIEWER"] as const;
+type Role = (typeof ROLES)[number];
+
+const ROLE_RANK: Record<Role, number> = {
+  VIEWER: 1,
+  EDITOR: 2,
+  ADMIN: 3,
+  OWNER: 4,
+};
+
+const LIMITS = {
+  name: 120,
+  email: 255,
+  jobTitle: 120,
+  phone: 40,
+  passwordMin: 8,
+  passwordMax: 128,
+} as const;
+
+const AVATAR_URL_OR_DATA_URI_REGEX =
+  /^(https?:\/\/.+|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+)$/i;
+
+interface UserMembershipView {
+  id: string;
+  organizationId: string;
+  organizationName: string;
+  organizationSlug: string;
+  role: Role;
+  createdAt: string;
+}
+
+interface UserProfileView {
+  id: string;
+  email: string;
+  name: string;
+  avatarUrl: string | null;
+  jobTitle: string | null;
+  phone: string | null;
+  isActive: boolean;
+  hasPassword?: boolean;
+  createdAt: string;
+  updatedAt: string;
+  memberships?: UserMembershipView[];
+}
+
+const EMPTY_FORM = {
+  name: "",
+  email: "",
+  jobTitle: "",
+  phone: "",
+  avatarUrl: "",
+  password: "",
+};
+
+const EMPTY_PASSWORD_FORM = {
+  currentPassword: "",
+  newPassword: "",
+};
+
+function normalizeRole(value: unknown): Role | null {
+  if (typeof value !== "string") return null;
+  const upper = value.toUpperCase();
+  if (ROLES.includes(upper as Role)) {
+    return upper as Role;
+  }
+  return null;
+}
+
+function getUserOrgRole(user: UserProfileView, orgId: string): Role | null {
+  const match = user.memberships?.find((m) => m.organizationId === orgId);
+  return normalizeRole(match?.role) ?? null;
+}
+
+function getInitials(name: string, email?: string): string {
+  const words = (name || email || "U")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (words.length === 0) return "U";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0]}${words[1][0]}`.toUpperCase();
+}
+
+export default function UserScreen() {
+  const { t, i18n } = useTranslation();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const { orgId, canAdmin } = useOrg();
+
+  const me = useOrgQuery<UserProfileView>(orgId, "/users/me", {
+    path: "/users/me",
+    select: (raw) => {
+      if (raw && typeof raw === "object" && "user" in raw && raw.user) {
+        return raw.user as UserProfileView;
+      }
+      return raw as UserProfileView;
+    },
+  });
+
+  const usersQuery = useOrgQuery<UserProfileView[]>(
+    orgId,
+    `/users?organizationId=${enc(orgId)}&limit=100`,
+    {
+      select: (raw) => asList<UserProfileView>(raw),
+    },
+  );
+
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<UserProfileView | null>(null);
+  const [role, setRole] = useState<Role>("EDITOR");
+  const [isActive, setIsActive] = useState(true);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [passwordUser, setPasswordUser] = useState<UserProfileView | null>(
+    null,
+  );
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [failedAvatars, setFailedAvatars] = useState<Record<string, boolean>>(
+    {},
+  );
+
+  const form = useForm(EMPTY_FORM);
+  const { setValues } = form;
+  const v = form.values;
+
+  const passwordForm = useForm(EMPTY_PASSWORD_FORM);
+  const { setValues: setPasswordValues } = passwordForm;
+  const pv = passwordForm.values;
+
+  const currentUser = me.data ?? null;
+
+  const currentUserRole = useMemo(() => {
+    if (!currentUser) return null;
+    return getUserOrgRole(currentUser, orgId);
+  }, [currentUser, orgId]);
+
+  const canManageOrgUsers =
+    canAdmin ||
+    currentUserRole === null ||
+    ROLE_RANK[currentUserRole] >= ROLE_RANK.ADMIN;
+
+  const allUsers = useMemo(() => {
+    const list = usersQuery.data ?? [];
+    if (currentUser && !list.some((u) => u.id === currentUser.id)) {
+      return [currentUser, ...list];
+    }
+    return list;
+  }, [usersQuery.data, currentUser]);
+
+  const filteredUsers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return allUsers;
+    return allUsers.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.jobTitle ?? "").toLowerCase().includes(q),
+    );
+  }, [allUsers, searchQuery]);
+
+  useEffect(() => {
+    if (!open) return;
+    setFormError(null);
+    if (!editing) {
+      setValues(EMPTY_FORM);
+      setRole("EDITOR");
+      setIsActive(true);
+      return;
+    }
+    setValues({
+      name: editing.name ?? "",
+      email: editing.email ?? "",
+      jobTitle: editing.jobTitle ?? "",
+      phone: editing.phone ?? "",
+      avatarUrl: editing.avatarUrl ?? "",
+      password: "",
+    });
+    setRole(getUserOrgRole(editing, orgId) ?? "VIEWER");
+    setIsActive(editing.isActive ?? true);
+  }, [open, editing, orgId, setValues]);
+
+  useEffect(() => {
+    if (!passwordOpen) return;
+    setPasswordError(null);
+    setPasswordValues(EMPTY_PASSWORD_FORM);
+  }, [passwordOpen, passwordUser, setPasswordValues]);
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({
+      queryKey: qk.feature(
+        orgId,
+        `/users?organizationId=${enc(orgId)}&limit=100`,
+      ),
+    });
+    void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
+  };
+
+  const syncCurrentUserCache = async (updated: UserProfileView) => {
+    if (currentUser?.id !== updated.id) return;
+    queryClient.setQueryData(meQuery.queryKey, (previous: unknown) => {
+      if (!previous || typeof previous !== "object") return previous;
+      return { ...(previous as Record<string, unknown>), ...updated };
+    });
+    await Promise.allSettled([
+      queryClient.invalidateQueries({ queryKey: meQuery.queryKey }),
+      queryClient.refetchQueries({ queryKey: meQuery.queryKey }),
+    ]);
+  };
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const trimmedName = v.name.trim();
+      const trimmedEmail = v.email.trim().toLowerCase();
+      const trimmedAvatar = v.avatarUrl.trim();
+
+      if (!trimmedName) {
+        throw new Error(t("Full name is required."));
+      }
+      if (!trimmedEmail) {
+        throw new Error(t("Email address is required."));
+      }
+      if (
+        trimmedAvatar &&
+        !AVATAR_URL_OR_DATA_URI_REGEX.test(trimmedAvatar)
+      ) {
+        throw new Error(
+          t("Photo must be a valid HTTP/HTTPS URL or an uploaded image."),
+        );
+      }
+
+      if (!editing) {
+        return http<UserProfileView>("POST", "/users", {
+          name: trimmedName,
+          email: trimmedEmail,
+          jobTitle: trimmedOrUndefined(v.jobTitle) ?? null,
+          phone: trimmedOrUndefined(v.phone) ?? null,
+          password: trimmedOrUndefined(v.password),
+          avatarUrl: trimmedAvatar || null,
+          organizationId: orgId,
+          role,
+          isActive: true,
+        });
+      }
+
+      const endpoint =
+        currentUser?.id === editing.id
+          ? "/users/me"
+          : `/users/${enc(editing.id)}`;
+
+      let updated = await http<UserProfileView>("PATCH", endpoint, {
+        name: trimmedName,
+        email: trimmedEmail,
+        jobTitle: trimmedOrUndefined(v.jobTitle) ?? null,
+        phone: trimmedOrUndefined(v.phone) ?? null,
+        avatarUrl: trimmedAvatar || null,
+        isActive,
+      });
+
+      if (canManageOrgUsers) {
+        updated = await http<UserProfileView>(
+          "PUT",
+          `/users/${enc(editing.id)}/memberships`,
+          {
+            organizationId: orgId,
+            role,
+          },
+        );
+      }
+
+      return updated;
+    },
+    onSuccess: async (saved) => {
+      await syncCurrentUserCache(saved);
+      refresh();
+      toast.show({
+        message: editing
+          ? t("User profile saved.")
+          : t("User created and added to organization."),
+      });
+      setOpen(false);
+    },
+    onError: (error) => {
+      setFormError(
+        errorMessage(
+          error,
+          editing ? t("Unable to save user profile.") : t("Unable to create user."),
+        ),
+      );
+    },
+  });
+
+  const changePassword = useMutation({
+    mutationFn: async () => {
+      if (!passwordUser) {
+        throw new Error(t("No user selected."));
+      }
+      if (
+        pv.newPassword.length < LIMITS.passwordMin ||
+        pv.newPassword.length > LIMITS.passwordMax
+      ) {
+        throw new Error(
+          t("New password must be between {{min}} and {{max}} characters.", {
+            min: LIMITS.passwordMin,
+            max: LIMITS.passwordMax,
+          }),
+        );
+      }
+
+      return http<{ success: true }>(
+        "PATCH",
+        `/users/${enc(passwordUser.id)}/password`,
+        {
+          ...(pv.currentPassword.trim()
+            ? { currentPassword: pv.currentPassword.trim() }
+            : {}),
+          newPassword: pv.newPassword,
+        },
+      );
+    },
+    onSuccess: () => {
+      toast.show({ message: t("Password updated.") });
+      setPasswordOpen(false);
+    },
+    onError: (error) => {
+      setPasswordError(errorMessage(error, t("Unable to update password.")));
+    },
+  });
+
+  const removeAvatar = useMutation({
+    mutationFn: (item: UserProfileView) => {
+      const endpoint =
+        currentUser?.id === item.id
+          ? "/users/me/avatar"
+          : `/users/${enc(item.id)}/avatar`;
+      return http<UserProfileView>("DELETE", endpoint);
+    },
+    onSuccess: async (updated) => {
+      await syncCurrentUserCache(updated);
+      refresh();
+      toast.show({ message: t("Profile photo removed.") });
+    },
+    onError: (error) => {
+      toast.show({
+        message: errorMessage(error, t("Unable to remove profile photo.")),
+      });
+    },
+  });
+
+  const startCreate = () => {
+    setEditing(null);
+    setOpen(true);
+  };
+
+  const startEdit = (item: UserProfileView) => {
+    setEditing(item);
+    setOpen(true);
+  };
+
+  const startPassword = (item: UserProfileView) => {
+    setPasswordUser(item);
+    setPasswordOpen(true);
+  };
+
+  const canEditUser = (item: UserProfileView) =>
+    currentUser?.id === item.id || canManageOrgUsers;
+
+  return (
+    <>
+      <Screen<UserProfileView>
+        title={t("Users & Profile")}
+        description={t(
+          "Manage user profiles, profile photos, passwords, and organization access roles.",
+        )}
+        actions={
+          canManageOrgUsers
+            ? [
+                {
+                  icon: icons.plus,
+                  label: t("Add User"),
+                  onPress: startCreate,
+                },
+              ]
+            : []
+        }
+        refreshing={usersQuery.isRefetching || me.isRefetching}
+        onRefresh={() => {
+          void usersQuery.refetch();
+          void me.refetch();
+        }}
+        list={{
+          data: filteredUsers,
+          keyExtractor: (item) => item.id,
+          renderItem: (item) => {
+            const roleInOrg = getUserOrgRole(item, orgId);
+            const avatarSrc = item.avatarUrl?.trim() || "";
+            const showAvatar = Boolean(avatarSrc) && !failedAvatars[item.id];
+            const editable = canEditUser(item);
+
+            return (
+              <Card>
+                <View className="flex-row items-start gap-item">
+                  <View className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-muted">
+                    {showAvatar ? (
+                      <Image
+                        source={{ uri: avatarSrc }}
+                        className="h-full w-full"
+                        resizeMode="cover"
+                        onError={() =>
+                          setFailedAvatars((prev) => ({
+                            ...prev,
+                            [item.id]: true,
+                          }))
+                        }
+                      />
+                    ) : (
+                      <Text className="font-body-semibold text-[14px] text-muted-foreground">
+                        {getInitials(item.name, item.email)}
+                      </Text>
+                    )}
+                  </View>
+
+                  <View className="flex-1">
+                    <View className="flex-row flex-wrap items-center gap-2">
+                      <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
+                        {item.name}
+                      </Text>
+                      {currentUser?.id === item.id ? (
+                        <StatusBadge status="ACTIVE" label={t("You")} />
+                      ) : null}
+                    </View>
+                    <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
+                      {item.email}
+                    </Text>
+                    {item.jobTitle ? (
+                      <Text className="mt-0.5 text-[12px] leading-[16px] text-muted-foreground">
+                        {item.jobTitle}
+                      </Text>
+                    ) : null}
+                  </View>
+
+                  <StatusBadge
+                    status={item.isActive ? "ACTIVE" : "INACTIVE"}
+                    label={item.isActive ? t("Active") : t("Inactive")}
+                  />
+                </View>
+
+                {roleInOrg ? (
+                  <KeyValue
+                    label={t("Organization Role")}
+                    value={<StatusBadge status={roleInOrg} label={t(roleInOrg)} />}
+                  />
+                ) : null}
+
+                {item.phone ? (
+                  <KeyValue label={t("Phone")} value={item.phone} mono />
+                ) : null}
+
+                {item.updatedAt ? (
+                  <KeyValue
+                    label={t("Updated")}
+                    value={formatDate(item.updatedAt, i18n.language)}
+                  />
+                ) : null}
+
+                {editable ? (
+                  <View className="flex-row flex-wrap gap-stack">
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Edit")}
+                      icon={icons.edit}
+                      onPress={() => startEdit(item)}
+                    />
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Password")}
+                      icon={icons.key}
+                      onPress={() => startPassword(item)}
+                    />
+                    {avatarSrc ? (
+                      <Btn
+                        small
+                        variant="ghost"
+                        label={t("Remove photo")}
+                        icon={icons.trash}
+                        loading={
+                          removeAvatar.isPending &&
+                          removeAvatar.variables?.id === item.id
+                        }
+                        onPress={() => removeAvatar.mutate(item)}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
+              </Card>
+            );
+          },
+          empty:
+            usersQuery.isLoading || me.isLoading ? (
+              <SkeletonRows />
+            ) : usersQuery.error ? undefined : (
+              <EmptyState
+                icon={icons.user}
+                title={t("No users found")}
+                hint={t(
+                  "Add users to collaborate and manage access roles in this organization.",
+                )}
+                action={
+                  canManageOrgUsers ? (
+                    <Btn
+                      label={t("Add User")}
+                      icon={icons.plus}
+                      onPress={startCreate}
+                    />
+                  ) : undefined
+                }
+              />
+            ),
+        }}
+      >
+        <Field
+          label={t("Search")}
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder={t("Search by name, email, or title...")}
+          autoCorrect={false}
+          autoCapitalize="none"
+        />
+        {usersQuery.error ? (
+          <ErrorBox
+            message={errorMessage(
+              usersQuery.error,
+              t("Unable to load user profile and organization users."),
+            )}
+            retryLabel={t("Retry")}
+            onRetry={() => void usersQuery.refetch()}
+          />
+        ) : null}
+      </Screen>
+
+      {/* Create / Edit User Sheet */}
+      <Sheet
+        visible={open}
+        title={editing ? t("Edit Profile") : t("Create New User")}
+        onClose={() => setOpen(false)}
+        footer={
+          <Btn
+            label={editing ? t("Save profile") : t("Create User")}
+            loading={save.isPending}
+            disabled={!v.name.trim() || !v.email.trim()}
+            onPress={() => save.mutate()}
+          />
+        }
+      >
+        {formError ? <Banner tone="error">{formError}</Banner> : null}
+
+        <Field
+          label={t("Full Name *")}
+          value={v.name}
+          onChangeText={form.set("name")}
+          autoCapitalize="words"
+          placeholder={t("Jane Doe")}
+          maxLength={LIMITS.name}
+        />
+
+        <Field
+          label={t("Email *")}
+          value={v.email}
+          onChangeText={form.set("email")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="email-address"
+          placeholder="jane.doe@company.com"
+          maxLength={LIMITS.email}
+        />
+
+        <Field
+          label={t("Job Title")}
+          value={v.jobTitle}
+          onChangeText={form.set("jobTitle")}
+          placeholder={t("Senior Data Engineer")}
+          maxLength={LIMITS.jobTitle}
+        />
+
+        <Field
+          label={t("Phone")}
+          value={v.phone}
+          onChangeText={form.set("phone")}
+          keyboardType="phone-pad"
+          mono
+          placeholder="+1 555 010 9999"
+          maxLength={LIMITS.phone}
+        />
+
+        <Field
+          label={t("Photo URL")}
+          value={v.avatarUrl.startsWith("data:image/") ? "" : v.avatarUrl}
+          onChangeText={form.set("avatarUrl")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder={
+            v.avatarUrl.startsWith("data:image/")
+              ? t("Uploaded image active (paste a URL to replace)")
+              : "https://example.com/photo.jpg"
+          }
+        />
+
+        {!editing ? (
+          <Field
+            label={t("Initial Password (Optional)")}
+            value={v.password}
+            onChangeText={form.set("password")}
+            secureTextEntry
+            mono
+            placeholder={t("Min. 8 characters")}
+            maxLength={LIMITS.passwordMax}
+          />
+        ) : null}
+
+        {canManageOrgUsers ? (
+          <Chips
+            label={t("Organization Role")}
+            options={ROLES.map((value) => ({
+              value,
+              label: t(value),
+            }))}
+            value={role}
+            onChange={setRole}
+          />
+        ) : null}
+
+        {editing && canManageOrgUsers ? (
+          <Toggle
+            label={t("Account active")}
+            value={isActive}
+            onChange={setIsActive}
+          />
+        ) : null}
+
+        <Body muted>
+          {t("Changes are synced directly with your organization server.")}
+        </Body>
+      </Sheet>
+
+      {/* Password Update Sheet */}
+      <Sheet
+        visible={passwordOpen}
+        title={t("Password")}
+        onClose={() => setPasswordOpen(false)}
+        footer={
+          <Btn
+            label={t("Update password")}
+            loading={changePassword.isPending}
+            disabled={!pv.newPassword.trim()}
+            onPress={() => changePassword.mutate()}
+          />
+        }
+      >
+        {passwordError ? <Banner tone="error">{passwordError}</Banner> : null}
+
+        {passwordUser ? (
+          <Body muted>
+            {t("Updating password for {{name}} ({{email}}).", {
+              name: passwordUser.name,
+              email: passwordUser.email,
+            })}
+          </Body>
+        ) : null}
+
+        <Field
+          label={t("Current Password (Optional for Admin Reset)")}
+          value={pv.currentPassword}
+          onChangeText={passwordForm.set("currentPassword")}
+          secureTextEntry
+          mono
+          placeholder="••••••••"
+        />
+
+        <Field
+          label={t("New Password *")}
+          value={pv.newPassword}
+          onChangeText={passwordForm.set("newPassword")}
+          secureTextEntry
+          mono
+          placeholder={t("Min. 8 characters")}
+          maxLength={LIMITS.passwordMax}
+        />
+      </Sheet>
+    </>
+  );
+}
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}
