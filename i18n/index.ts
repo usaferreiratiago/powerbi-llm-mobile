@@ -1,7 +1,7 @@
 // i18next setup for the phone app: English-first, safe fallback, persisted on device.
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getLocales } from "expo-localization";
-import i18n from "i18next";
+import i18n, { type InitOptions } from "i18next";
 import { initReactI18next } from "react-i18next";
 
 import { resources } from "./resources";
@@ -43,31 +43,34 @@ export function normalizeLanguageCode(code?: string | null): SupportedLocale {
     : "en";
 }
 
-if (!i18n.isInitialized) {
-  void i18n.use(initReactI18next).init({
-    resources: resources as unknown as Record<
-      string,
-      { translation: Record<string, string> }
-    >,
-    lng: "en",
-    fallbackLng: "en",
-    supportedLngs: LANGUAGE_OPTIONS.map((o) => o.code),
-    nonExplicitSupportedLngs: true,
-    keySeparator: false,
-    nsSeparator: false,
-    interpolation: { escapeValue: false },
-    returnNull: false,
-    react: { useSuspense: false },
-  });
-}
+const initOptions: InitOptions = {
+  resources: resources as InitOptions["resources"],
+  lng: "en",
+  fallbackLng: "en",
+  defaultNS: "translation",
+  ns: ["translation"],
+  supportedLngs: LANGUAGE_OPTIONS.map((o) => o.code),
+  nonExplicitSupportedLngs: true,
+  keySeparator: false,
+  nsSeparator: false,
+  interpolation: { escapeValue: false },
+  returnNull: false,
+  react: { useSuspense: false },
+};
+
+export const i18nReady: Promise<unknown> = i18n.isInitialized
+  ? Promise.resolve(i18n)
+  : i18n.use(initReactI18next).init(initOptions);
 
 /**
  * Loads persisted locale; defaults to "en" when unset or invalid.
- * Pass `forceEnglish = true` if you want to lock the app to English.
+ * Pass `forceEnglish = true` to lock the app to English and persist it.
  */
 export async function loadSavedLanguage(
   forceEnglish = false,
 ): Promise<SupportedLocale> {
+  await i18nReady;
+
   if (forceEnglish) {
     await changeLanguageAndPersist("en");
     return "en";
@@ -80,7 +83,13 @@ export async function loadSavedLanguage(
     saved = null;
   }
 
-  const deviceLocale = getLocales()[0]?.languageCode;
+  let deviceLocale: string | undefined;
+  try {
+    deviceLocale = getLocales()[0]?.languageCode ?? undefined;
+  } catch {
+    deviceLocale = undefined;
+  }
+
   const target: SupportedLocale = saved
     ? normalizeLanguageCode(saved)
     : normalizeLanguageCode(deviceLocale ?? "en");
@@ -92,6 +101,7 @@ export async function loadSavedLanguage(
 }
 
 export async function changeLanguageAndPersist(code: string): Promise<void> {
+  await i18nReady;
   const target = normalizeLanguageCode(code);
   await i18n.changeLanguage(target);
   await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, target).catch(
