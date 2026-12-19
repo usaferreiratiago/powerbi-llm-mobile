@@ -1,112 +1,103 @@
-// i18next setup for the phone app: English-first, safe fallback, persisted on device.
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { getLocales } from "expo-localization";
-import i18n, { type InitOptions } from "i18next";
-import { initReactI18next } from "react-i18next";
+// Polyfill for Intl.PluralRules (missing on some Hermes / Expo Go builds).
+// Must be the first import.
+import 'intl-pluralrules';
 
-import { resources } from "./resources";
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getLocales } from 'expo-localization';
+import i18n, { type InitOptions } from 'i18next';
+import { initReactI18next } from 'react-i18next';
 
-export const LANGUAGE_STORAGE_KEY = "app_language";
+import {
+  DEFAULT_LANGUAGE,
+  resources,
+  SUPPORTED_LANGUAGES,
+  type SupportedLanguage,
+} from './resources';
 
-export type SupportedLocale = "en" | "pt" | "es" | "fr" | "de" | "it";
+export const LANGUAGE_STORAGE_KEY = 'app.language';
 
-export interface LanguageOption {
-  code: SupportedLocale;
-  shortLabel: string;
-  label: string;
-  nativeLabel: string;
-}
+const isSupported = (value: unknown): value is SupportedLanguage =>
+  typeof value === 'string' &&
+  (SUPPORTED_LANGUAGES as readonly string[]).includes(value);
 
-export const LANGUAGE_OPTIONS: LanguageOption[] = [
-  {
-    code: "en",
-    shortLabel: "EN (US)",
-    label: "English (United States)",
-    nativeLabel: "English (US)",
-  },
-  {
-    code: "pt",
-    shortLabel: "PT (BR)",
-    label: "Portuguese (Brazil)",
-    nativeLabel: "Português (Brasil)",
-  },
-  { code: "es", shortLabel: "ES", label: "Spanish", nativeLabel: "Español" },
-  { code: "fr", shortLabel: "FR", label: "French", nativeLabel: "Français" },
-  { code: "de", shortLabel: "DE", label: "German", nativeLabel: "Deutsch" },
-  { code: "it", shortLabel: "IT", label: "Italian", nativeLabel: "Italiano" },
-];
-
-export function normalizeLanguageCode(code?: string | null): SupportedLocale {
-  const base = (code ?? "").toLowerCase().split(/[-_]/)[0];
-  return LANGUAGE_OPTIONS.some((option) => option.code === base)
-    ? (base as SupportedLocale)
-    : "en";
-}
-
-const initOptions: InitOptions = {
-  resources: resources as InitOptions["resources"],
-  lng: "en",
-  fallbackLng: "en",
-  defaultNS: "translation",
-  ns: ["translation"],
-  supportedLngs: LANGUAGE_OPTIONS.map((o) => o.code),
-  nonExplicitSupportedLngs: true,
-  keySeparator: false,
-  nsSeparator: false,
-  interpolation: { escapeValue: false },
-  returnNull: false,
-  react: { useSuspense: false },
+/** Maps "pt-BR", "es_MX", "en-US"... to one of the supported codes. */
+const normalizeLanguage = (value?: string | null): SupportedLanguage | null => {
+  if (!value) return null;
+  const code = value.replace('_', '-').split('-')[0].toLowerCase();
+  return isSupported(code) ? code : null;
 };
 
-export const i18nReady: Promise<unknown> = i18n.isInitialized
-  ? Promise.resolve(i18n)
-  : i18n.use(initReactI18next).init(initOptions);
-
-/**
- * Loads persisted locale; defaults to "en" when unset or invalid.
- * Pass `forceEnglish = true` to lock the app to English and persist it.
- */
-export async function loadSavedLanguage(
-  forceEnglish = false,
-): Promise<SupportedLocale> {
-  await i18nReady;
-
-  if (forceEnglish) {
-    await changeLanguageAndPersist("en");
-    return "en";
-  }
-
-  let saved: string | null = null;
+/** Language of the device (first supported one in the user's preference list). */
+export const getDeviceLanguage = (): SupportedLanguage => {
   try {
-    saved = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
+    for (const locale of getLocales()) {
+      const lang =
+        normalizeLanguage(locale.languageCode) ??
+        normalizeLanguage(locale.languageTag);
+      if (lang) return lang;
+    }
   } catch {
-    saved = null;
+    // ignore and use the default language
   }
+  return DEFAULT_LANGUAGE;
+};
 
-  let deviceLocale: string | undefined;
-  try {
-    deviceLocale = getLocales()[0]?.languageCode ?? undefined;
-  } catch {
-    deviceLocale = undefined;
-  }
+const options = {
+  resources,
+  lng: getDeviceLanguage(),
+  fallbackLng: DEFAULT_LANGUAGE,
+  supportedLngs: [...SUPPORTED_LANGUAGES],
+  load: 'languageOnly',
+  defaultNS: 'translation',
+  ns: ['translation'],
 
-  const target: SupportedLocale = saved
-    ? normalizeLanguageCode(saved)
-    : normalizeLanguageCode(deviceLocale ?? "en");
+  // REQUIRED: keys are full sentences containing "." and ":".
+  // Without these two lines i18next tries to split them as paths/namespaces
+  // and returns the raw key (e.g. "Columns:", "Tables:", URLs).
+  keySeparator: false,
+  nsSeparator: false,
 
-  if (i18n.language !== target) {
-    await i18n.changeLanguage(target);
-  }
-  return target;
+  interpolation: { escapeValue: false }, // React Native already escapes
+  returnNull: false,
+  returnEmptyString: false,
+
+  // Resources are bundled, so initialise synchronously
+  // (`initImmediate` for i18next <= 24, `initAsync` for >= 25).
+  initImmediate: false,
+  initAsync: false,
+
+  react: { useSuspense: false },
+} as InitOptions;
+
+if (!i18n.isInitialized) {
+  void i18n.use(initReactI18next).init(options);
 }
 
-export async function changeLanguageAndPersist(code: string): Promise<void> {
-  await i18nReady;
-  const target = normalizeLanguageCode(code);
-  await i18n.changeLanguage(target);
-  await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, target).catch(
-    () => undefined,
-  );
-}
+/** Restores the language the user picked previously (call once on app start). */
+export const loadStoredLanguage = async (): Promise<SupportedLanguage> => {
+  try {
+    const stored = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (isSupported(stored) && stored !== i18n.language) {
+      await i18n.changeLanguage(stored);
+    }
+  } catch {
+    // keep device language
+  }
+  return (normalizeLanguage(i18n.language) ?? DEFAULT_LANGUAGE) as SupportedLanguage;
+};
 
+/** Changes the language and persists the choice. */
+export const setAppLanguage = async (lang: SupportedLanguage): Promise<void> => {
+  await i18n.changeLanguage(lang);
+  try {
+    await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, lang);
+  } catch {
+    // non-fatal
+  }
+};
+
+// Restore saved preference as soon as the module is loaded.
+void loadStoredLanguage();
+
+export { SUPPORTED_LANGUAGES, type SupportedLanguage };
 export default i18n;
