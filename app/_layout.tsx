@@ -25,7 +25,7 @@ import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { navigationThemes, useAppColorScheme } from "../lib/theme";
 import { ToastHost } from "../components/ui/Toast";
 import { ConfirmHost } from "../features/ui";
-import { loadSavedLanguage } from "../i18n";
+import { loadStoredLanguage } from "../i18n";
 import { session, useSession } from "../lib/session";
 
 const queryClient = new QueryClient({
@@ -82,7 +82,7 @@ export default function RootLayout() {
 
   useEffect(() => {
     void session.load();
-    void loadSavedLanguage().finally(() => setLanguageReady(true));
+    void loadStoredLanguage().finally(() => setLanguageReady(true));
   }, []);
 
   useLayoutEffect(() => {
