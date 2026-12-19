@@ -146,11 +146,12 @@ export default function MeasuresScreen() {
     applyPageSize(parsed);
   };
 
+  const allMeasures = measures.data ?? [];
+
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    const items = measures.data ?? [];
     return needle
-      ? items.filter(
+      ? allMeasures.filter(
           (item) =>
             item.name.toLowerCase().includes(needle) ||
             item.expression.toLowerCase().includes(needle) ||
@@ -158,11 +159,14 @@ export default function MeasuresScreen() {
             (item.businessDefinition ?? "").toLowerCase().includes(needle) ||
             (item.synonyms ?? []).some((s) => s.toLowerCase().includes(needle)),
         )
-      : items;
-  }, [measures.data, search]);
+      : allMeasures;
+  }, [allMeasures, search]);
 
   const effectivePageSize = sanitizePageSize(pageSize);
-  const totalPages = Math.max(1, Math.ceil(filtered.length / effectivePageSize));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filtered.length / effectivePageSize),
+  );
   const currentPage = Math.min(page, totalPages);
 
   useEffect(() => {
@@ -321,51 +325,53 @@ export default function MeasuresScreen() {
 
         {measures.data ? (
           <Body muted>
-            {measures.data.filter((item) => item.approved).length} /{" "}
-            {measures.data.length} {t("Approved").toLowerCase()}
+            {allMeasures.filter((item) => item.approved).length} /{" "}
+            {allMeasures.length} {t("Approved").toLowerCase()}
           </Body>
         ) : null}
 
-        {!measures.isLoading && !measures.error && (measures.data?.length ?? 0) > 0 ? (
-          <Card>
-            <Body muted>
-              {filtered.length === 0
-                ? t("0 of {{total}} {{label}}", {
-                    total: measures.data?.length ?? 0,
-                    label:
-                      (measures.data?.length ?? 0) === 1
-                        ? t("measure")
-                        : t("measures"),
-                  })
-                : t("{{start}}–{{end}} of {{filtered}} ({{total}} total)", {
+        <Card>
+          <Body muted>
+            {filtered.length === 0
+              ? t("0 of {{total}} {{label}}", {
+                  total: allMeasures.length,
+                  label:
+                    allMeasures.length === 1 ? t("measure") : t("measures"),
+                })
+              : t(
+                  "Showing {{start}}–{{end}} of {{filtered}} ({{total}} total)",
+                  {
                     start: rangeStart,
                     end: rangeEnd,
                     filtered: filtered.length,
-                    total: measures.data?.length ?? 0,
-                  })}
-            </Body>
+                    total: allMeasures.length,
+                  },
+                )}
+          </Body>
 
-            <Field
-              label={t("Measures per page")}
-              value={pageSizeInput}
-              onChangeText={handlePageSizeInputChange}
-              onBlur={handlePageSizeInputBlur}
-              keyboardType="numeric"
-              mono
-            />
+          <Field
+            label={t("Measures per page")}
+            value={pageSizeInput}
+            onChangeText={handlePageSizeInputChange}
+            onBlur={handlePageSizeInputBlur}
+            keyboardType="numeric"
+            mono
+          />
 
-            <Chips
-              label={t("Quick page sizes")}
-              options={PAGE_SIZE_PRESETS.map((preset) => ({
-                value: String(preset),
-                label: String(preset),
-              }))}
-              value={String(effectivePageSize)}
-              onChange={(value) => applyPageSize(Number(value))}
-            />
+          <Chips
+            label={t("Quick page sizes")}
+            options={PAGE_SIZE_PRESETS.map((preset) => ({
+              value: String(preset),
+              label: String(preset),
+            }))}
+            value={String(effectivePageSize)}
+            onChange={(value) => applyPageSize(Number(value))}
+          />
 
-            <Body muted>
-              {t("Page {{current}} of {{total}} ({{size}} per page · {{count}} {{label}})", {
+          <Body muted>
+            {t(
+              "Page {{current}} of {{total}} ({{size}} per page · {{count}} {{label}})",
+              {
                 current: currentPage,
                 total: totalPages,
                 size: effectivePageSize,
@@ -374,59 +380,59 @@ export default function MeasuresScreen() {
                   filtered.length === 1
                     ? t("matching measure")
                     : t("matching measures"),
-              })}
-            </Body>
+              },
+            )}
+          </Body>
 
-            <View className="flex-row flex-wrap items-center gap-stack">
-              <Btn
-                small
-                variant="secondary"
-                label={t("First")}
-                disabled={currentPage <= 1}
-                onPress={() => setPage(1)}
-              />
-              <Btn
-                small
-                variant="secondary"
-                label={t("Previous")}
-                disabled={currentPage <= 1}
-                onPress={() => setPage((p) => Math.max(1, p - 1))}
-              />
-              {getPageNumbers(currentPage, totalPages).map((entry, index) =>
-                entry === "ellipsis" ? (
-                  <Text
-                    key={`ellipsis-${index}`}
-                    className="px-1 text-[12px] text-muted-foreground"
-                  >
-                    …
-                  </Text>
-                ) : (
-                  <Btn
-                    key={entry}
-                    small
-                    variant={entry === currentPage ? "primary" : "ghost"}
-                    label={String(entry)}
-                    onPress={() => setPage(entry)}
-                  />
-                ),
-              )}
-              <Btn
-                small
-                variant="secondary"
-                label={t("Next")}
-                disabled={currentPage >= totalPages}
-                onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
-              />
-              <Btn
-                small
-                variant="secondary"
-                label={t("Last")}
-                disabled={currentPage >= totalPages}
-                onPress={() => setPage(totalPages)}
-              />
-            </View>
-          </Card>
-        ) : null}
+          <View className="flex-row flex-wrap items-center gap-stack">
+            <Btn
+              small
+              variant="secondary"
+              label={t("First")}
+              disabled={currentPage <= 1}
+              onPress={() => setPage(1)}
+            />
+            <Btn
+              small
+              variant="secondary"
+              label={t("Previous")}
+              disabled={currentPage <= 1}
+              onPress={() => setPage((p) => Math.max(1, p - 1))}
+            />
+            {getPageNumbers(currentPage, totalPages).map((entry, index) =>
+              entry === "ellipsis" ? (
+                <Text
+                  key={`ellipsis-${index}`}
+                  className="px-1 text-[12px] text-muted-foreground"
+                >
+                  …
+                </Text>
+              ) : (
+                <Btn
+                  key={entry}
+                  small
+                  variant={entry === currentPage ? "primary" : "ghost"}
+                  label={String(entry)}
+                  onPress={() => setPage(entry)}
+                />
+              ),
+            )}
+            <Btn
+              small
+              variant="secondary"
+              label={t("Next")}
+              disabled={currentPage >= totalPages}
+              onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
+            />
+            <Btn
+              small
+              variant="secondary"
+              label={t("Last")}
+              disabled={currentPage >= totalPages}
+              onPress={() => setPage(totalPages)}
+            />
+          </View>
+        </Card>
       </Screen>
 
       <MeasureSheet
