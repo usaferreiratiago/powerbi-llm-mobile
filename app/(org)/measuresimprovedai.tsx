@@ -1,6 +1,6 @@
 // Measures Improved AI: manage, analyze, approve, optimize, and export AI-improved DAX measures.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 
@@ -215,7 +215,9 @@ export default function MeasuresImprovedAiScreen() {
   >(null);
   const [approvedDraft, setApprovedDraft] = useState(false);
   const editorForm = useForm(EMPTY_FORM);
-  const { setValues: setEditorValues } = editorForm;
+  const setEditorValuesRef = useRef(editorForm.setValues);
+  setEditorValuesRef.current = editorForm.setValues;
+  const initializedEditKeyRef = useRef<string | null>(null);
   const ev = editorForm.values;
 
   // Analyzer sheet state
@@ -247,8 +249,6 @@ export default function MeasuresImprovedAiScreen() {
     },
   );
 
-  // measures-improved-ai is a top-level controller (/api/v1/measures-improved-ai),
-  // not nested under /organizations/:orgId.
   const improvedQuery = useQuery<MeasuresImprovedAiRecord[]>({
     queryKey: ["measures-improved-ai", orgId, selectedModelId],
     enabled: Boolean(orgId),
@@ -270,6 +270,7 @@ export default function MeasuresImprovedAiScreen() {
   const sourceMeasures = measuresQuery.data ?? [];
   const records = improvedQuery.data ?? [];
   const mcpManifest = manifestQuery.data;
+  const fallbackModelId = selectedModelId || models[0]?.id || "";
 
   useEffect(() => {
     if (models.length > 0 && !selectedModelId) {
@@ -277,17 +278,33 @@ export default function MeasuresImprovedAiScreen() {
     }
   }, [models, selectedModelId]);
 
+  const editingKey =
+    editing === null
+      ? null
+      : editing === "new"
+        ? `new:${fallbackModelId}`
+        : `edit:${editing.id}:${editing.updatedAt ?? ""}:${String(editing.approved)}`;
+
   useEffect(() => {
-    if (!editing) return;
+    if (!editing || !editingKey) {
+      initializedEditKeyRef.current = null;
+      return;
+    }
+    if (initializedEditKeyRef.current === editingKey) {
+      return;
+    }
+    initializedEditKeyRef.current = editingKey;
+
     if (editing === "new") {
-      setEditorValues({
+      setEditorValuesRef.current({
         ...EMPTY_FORM,
-        semanticModelId: selectedModelId || models[0]?.id || "",
+        semanticModelId: fallbackModelId,
       });
       setApprovedDraft(false);
       return;
     }
-    setEditorValues({
+
+    setEditorValuesRef.current({
       name: editing.name,
       semanticModelId: editing.semanticModelId,
       sourceMeasureId: editing.sourceMeasureId ?? "",
@@ -299,7 +316,7 @@ export default function MeasuresImprovedAiScreen() {
       improvementPercentage: String(editing.improvementPercentage ?? 0),
     });
     setApprovedDraft(Boolean(editing.approved));
-  }, [editing, models, selectedModelId, setEditorValues]);
+  }, [editing, editingKey, fallbackModelId]);
 
   const refresh = () => {
     void queryClient.invalidateQueries({
@@ -374,6 +391,7 @@ export default function MeasuresImprovedAiScreen() {
     onSuccess: (saved) => {
       refresh();
       const wasCreate = editing === "new";
+      initializedEditKeyRef.current = null;
       setEditing(null);
       toast.show({
         message: wasCreate
@@ -516,6 +534,11 @@ export default function MeasuresImprovedAiScreen() {
     setSelectedMeasureIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
+  };
+
+  const closeEditor = () => {
+    initializedEditKeyRef.current = null;
+    setEditing(null);
   };
 
   const endpointNotFound = isNotFoundError(improvedQuery.error);
@@ -778,7 +801,7 @@ export default function MeasuresImprovedAiScreen() {
             ? t("New improved measure")
             : t("Edit improved measure")
         }
-        onClose={() => setEditing(null)}
+        onClose={closeEditor}
         footer={
           <Btn
             label={editing === "new" ? t("Add measure") : t("Save changes")}
@@ -958,10 +981,11 @@ export default function MeasuresImprovedAiScreen() {
               onPress={() => {
                 setAnalyzerOpen(false);
                 setApprovedDraft(false);
+                initializedEditKeyRef.current = null;
                 setEditing("new");
-                setEditorValues({
+                setEditorValuesRef.current({
                   ...EMPTY_FORM,
-                  semanticModelId: selectedModelId || models[0]?.id || "",
+                  semanticModelId: fallbackModelId,
                   name: analysisResult.measureName,
                   expression: analysisResult.improvedExpression,
                   description: analysisResult.improvementsSummaryDescription,
