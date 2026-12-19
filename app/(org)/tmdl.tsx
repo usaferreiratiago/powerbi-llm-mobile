@@ -3,7 +3,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
@@ -20,7 +28,6 @@ import {
   icons,
   KeyValue,
   Screen,
-  Sheet,
   SkeletonRows,
   StatusBadge,
 } from "@/features/ui";
@@ -33,19 +40,23 @@ type TmdlStatus = "RAW" | "ENRICHED" | "FAILED";
 interface TmdlDocument {
   id: string;
   organizationId: string;
+  semanticModelId?: string | null;
   name: string;
   tableName?: string | null;
   status: TmdlStatus;
   rawContent: string;
   enrichedContent?: string | null;
   errorMessage?: string | null;
+  createdGlossaryTermsCount?: number;
   createdAt: string;
   updatedAt?: string;
 }
 
 interface EnrichTmdlResponse {
-  document: TmdlDocument;
+  document?: TmdlDocument;
   syncedGlossaryTerms?: GlossaryTerm[];
+  createdGlossaryTerms?: GlossaryTerm[];
+  createdGlossaryTermsCount?: number;
 }
 
 const SAMPLE_TMDL = `table DimCustomer
@@ -69,6 +80,90 @@ function deriveTableName(fileName: string): string {
   return fileName.replace(/\.tmdl$/i, "").trim();
 }
 
+function normalizeEnrichResponse(
+  raw: EnrichTmdlResponse | TmdlDocument,
+  fallbackDoc: TmdlDocument,
+): { document: TmdlDocument; syncedTerms: GlossaryTerm[] } {
+  const doc =
+    "document" in raw && raw.document ? raw.document : (raw as TmdlDocument);
+
+  const mergedDoc: TmdlDocument = {
+    ...fallbackDoc,
+    ...doc,
+    id: doc?.id || fallbackDoc.id,
+    organizationId: doc?.organizationId || fallbackDoc.organizationId,
+    name: doc?.name || fallbackDoc.name,
+    rawContent: doc?.rawContent ?? fallbackDoc.rawContent,
+    enrichedContent: doc?.enrichedContent ?? fallbackDoc.enrichedContent,
+    status: doc?.status ?? fallbackDoc.status,
+  };
+
+  const terms =
+    ("syncedGlossaryTerms" in raw && Array.isArray(raw.syncedGlossaryTerms)
+      ? raw.syncedGlossaryTerms
+      : undefined) ??
+    ("createdGlossaryTerms" in raw && Array.isArray(raw.createdGlossaryTerms)
+      ? raw.createdGlossaryTerms
+      : undefined) ??
+    [];
+
+  return { document: mergedDoc, syncedTerms: terms };
+}
+
+interface SafeSheetProps {
+  visible: boolean;
+  title: string;
+  onClose: () => void;
+  footer?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+// Web-safe Sheet that avoids Reanimated's useAnimatedKeyboard on Expo Web.
+function SafeSheet({
+  visible,
+  title,
+  onClose,
+  footer,
+  children,
+}: SafeSheetProps) {
+  if (!visible) return null;
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType={Platform.OS === "web" ? "fade" : "slide"}
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        className="flex-1 justify-end bg-black/50"
+      >
+        <Pressable className="flex-1" onPress={onClose} />
+        <View className="max-h-[88%] rounded-t-2xl border-t border-border bg-background p-4">
+          <View className="mb-3 flex-row items-center justify-between gap-2">
+            <Text className="flex-1 font-body-semibold text-[16px] text-foreground">
+              {title}
+            </Text>
+            <Btn small variant="ghost" label="Close" onPress={onClose} />
+          </View>
+
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: 12, paddingBottom: 12 }}
+          >
+            {children}
+          </ScrollView>
+
+          {footer ? (
+            <View className="mt-2 border-t border-border pt-3">{footer}</View>
+          ) : null}
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
 export default function TmdlScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -76,6 +171,7 @@ export default function TmdlScreen() {
   const { orgId, canAdmin } = useOrg();
 
   const docsQuery = useOrgQuery<TmdlDocument[]>(orgId, "/tmdl", {
+    enabled: Boolean(orgId),
     select: (raw) => asList<TmdlDocument>(raw),
   });
 
@@ -156,7 +252,7 @@ export default function TmdlScreen() {
         throw new Error(t("TMDL content is required."));
       }
 
-      return http<TmdlDocument>("POST", "/tmdl", {
+      return http<TmdlDocument>("POST", `/organizations/${enc(orgId)}/tmdl`, {
         organizationId: orgId,
         name: fileName,
         tableName: v.tableName.trim() || deriveTableName(fileName) || null,
@@ -177,25 +273,28 @@ export default function TmdlScreen() {
   });
 
   const enrichDoc = useMutation({
-    mutationFn: (doc: TmdlDocument) =>
-      http<EnrichTmdlResponse>("POST", `/tmdl/${enc(doc.id)}/enrich`, {
-        organizationId: orgId,
-      }),
-    onSuccess: (res) => {
+    mutationFn: async (doc: TmdlDocument) => {
+      const raw = await http<EnrichTmdlResponse | TmdlDocument>(
+        "POST",
+        `/organizations/${enc(orgId)}/tmdl/${enc(doc.id)}/enrich`,
+        {},
+      );
+      return normalizeEnrichResponse(raw, doc);
+    },
+    onSuccess: ({ document, syncedTerms }) => {
       refreshDocs();
-      const synced = res.syncedGlossaryTerms ?? [];
-      setLastSyncedTerms(synced);
-      if (inspectDoc?.id === res.document.id) {
-        setInspectDoc(res.document);
+      setLastSyncedTerms(syncedTerms);
+      if (inspectDoc?.id === document.id) {
+        setInspectDoc(document);
       }
       toast.show({
         message:
-          synced.length > 0
+          syncedTerms.length > 0
             ? t('Enriched "{{name}}" and synced {{count}} glossary term(s).', {
-                name: res.document.name,
-                count: synced.length,
+                name: document.name,
+                count: syncedTerms.length,
               })
-            : t('Enriched "{{name}}".', { name: res.document.name }),
+            : t('Enriched "{{name}}".', { name: document.name }),
       });
     },
     onError: (err) => {
@@ -207,7 +306,7 @@ export default function TmdlScreen() {
 
   const deleteDoc = useMutation({
     mutationFn: (doc: TmdlDocument) =>
-      http<void>("DELETE", `/tmdl/${enc(doc.id)}`),
+      http<void>("DELETE", `/organizations/${enc(orgId)}/tmdl/${enc(doc.id)}`),
     onSuccess: (_data, doc) => {
       refreshDocs();
       if (inspectDoc?.id === doc.id) {
@@ -378,7 +477,7 @@ export default function TmdlScreen() {
       </Screen>
 
       {/* Upload .tmdl Sheet */}
-      <Sheet
+      <SafeSheet
         visible={uploadOpen}
         title={t("Upload TMDL Document")}
         onClose={() => setUploadOpen(false)}
@@ -432,10 +531,10 @@ export default function TmdlScreen() {
             "Only .tmdl files are accepted. After upload, run AI enrichment to generate descriptions and sync Glossary terms.",
           )}
         </Body>
-      </Sheet>
+      </SafeSheet>
 
       {/* Inspect TMDL Sheet */}
-      <Sheet
+      <SafeSheet
         visible={inspectDoc !== null}
         title={inspectDoc ? inspectDoc.name : t("Inspect TMDL")}
         onClose={() => setInspectDoc(null)}
@@ -498,7 +597,7 @@ export default function TmdlScreen() {
             </ScrollView>
           </>
         ) : null}
-      </Sheet>
+      </SafeSheet>
     </>
   );
 }
