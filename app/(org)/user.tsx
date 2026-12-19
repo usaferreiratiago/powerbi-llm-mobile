@@ -1,3 +1,4 @@
+// Users & Profile: manage organization users, roles, profile details, photos, and passwords.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -25,7 +26,7 @@ import {
 } from "@/features/ui";
 import { qk } from "@/lib/api";
 import { asList, enc, errorMessage, http } from "@/lib/http";
-import { meQuery, useOrg } from "@/lib/use-org";
+import { useOrg } from "@/lib/use-org";
 
 const ROLES = ["OWNER", "ADMIN", "EDITOR", "VIEWER"] as const;
 type Role = (typeof ROLES)[number];
@@ -101,10 +102,7 @@ function getUserOrgRole(user: UserProfileView, orgId: string): Role | null {
 }
 
 function getInitials(name: string, email?: string): string {
-  const words = (name || email || "U")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const words = (name || email || "U").trim().split(/\s+/).filter(Boolean);
 
   if (words.length === 0) return "U";
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
@@ -117,8 +115,9 @@ export default function UserScreen() {
   const queryClient = useQueryClient();
   const { orgId, canAdmin } = useOrg();
 
+  const usersPath = `/users?organizationId=${enc(orgId)}&limit=100`;
+
   const me = useOrgQuery<UserProfileView>(orgId, "/users/me", {
-    path: "/users/me",
     select: (raw) => {
       if (raw && typeof raw === "object" && "user" in raw && raw.user) {
         return raw.user as UserProfileView;
@@ -127,13 +126,9 @@ export default function UserScreen() {
     },
   });
 
-  const usersQuery = useOrgQuery<UserProfileView[]>(
-    orgId,
-    `/users?organizationId=${enc(orgId)}&limit=100`,
-    {
-      select: (raw) => asList<UserProfileView>(raw),
-    },
-  );
+  const usersQuery = useOrgQuery<UserProfileView[]>(orgId, usersPath, {
+    select: (raw) => asList<UserProfileView>(raw),
+  });
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<UserProfileView | null>(null);
@@ -220,23 +215,23 @@ export default function UserScreen() {
 
   const refresh = () => {
     void queryClient.invalidateQueries({
-      queryKey: qk.feature(
-        orgId,
-        `/users?organizationId=${enc(orgId)}&limit=100`,
-      ),
+      queryKey: qk.feature(orgId, usersPath),
     });
-    void queryClient.invalidateQueries({ queryKey: meQuery.queryKey });
+    void queryClient.invalidateQueries({
+      queryKey: qk.feature(orgId, "/users/me"),
+    });
   };
 
   const syncCurrentUserCache = async (updated: UserProfileView) => {
     if (currentUser?.id !== updated.id) return;
-    queryClient.setQueryData(meQuery.queryKey, (previous: unknown) => {
+    const meKey = qk.feature(orgId, "/users/me");
+    queryClient.setQueryData(meKey, (previous: unknown) => {
       if (!previous || typeof previous !== "object") return previous;
       return { ...(previous as Record<string, unknown>), ...updated };
     });
     await Promise.allSettled([
-      queryClient.invalidateQueries({ queryKey: meQuery.queryKey }),
-      queryClient.refetchQueries({ queryKey: meQuery.queryKey }),
+      queryClient.invalidateQueries({ queryKey: meKey }),
+      queryClient.refetchQueries({ queryKey: meKey }),
     ]);
   };
 
@@ -252,10 +247,7 @@ export default function UserScreen() {
       if (!trimmedEmail) {
         throw new Error(t("Email address is required."));
       }
-      if (
-        trimmedAvatar &&
-        !AVATAR_URL_OR_DATA_URI_REGEX.test(trimmedAvatar)
-      ) {
+      if (trimmedAvatar && !AVATAR_URL_OR_DATA_URI_REGEX.test(trimmedAvatar)) {
         throw new Error(
           t("Photo must be a valid HTTP/HTTPS URL or an uploaded image."),
         );
@@ -316,7 +308,9 @@ export default function UserScreen() {
       setFormError(
         errorMessage(
           error,
-          editing ? t("Unable to save user profile.") : t("Unable to create user."),
+          editing
+            ? t("Unable to save user profile.")
+            : t("Unable to create user."),
         ),
       );
     },
@@ -480,7 +474,9 @@ export default function UserScreen() {
                 {roleInOrg ? (
                   <KeyValue
                     label={t("Organization Role")}
-                    value={<StatusBadge status={roleInOrg} label={t(roleInOrg)} />}
+                    value={
+                      <StatusBadge status={roleInOrg} label={t(roleInOrg)} />
+                    }
                   />
                 ) : null}
 
@@ -534,7 +530,7 @@ export default function UserScreen() {
               <SkeletonRows />
             ) : usersQuery.error ? undefined : (
               <EmptyState
-                icon={icons.user}
+                icon={icons.key}
                 title={t("No users found")}
                 hint={t(
                   "Add users to collaborate and manage access roles in this organization.",

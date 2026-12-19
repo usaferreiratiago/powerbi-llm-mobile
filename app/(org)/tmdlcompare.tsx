@@ -8,19 +8,19 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    KeyValue,
-    Screen,
-    Sheet,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  StatusBadge,
 } from "@/features/ui";
 import { type GlossaryTerm } from "@/lib/api";
 import { asList, errorMessage, http } from "@/lib/http";
@@ -376,7 +376,7 @@ export default function TmdlCompareScreen() {
           ),
           empty: result ? (
             <EmptyState
-              icon={icons.layers ?? icons.key}
+              icon={icons.key}
               title={t("No object changes to display with current filter.")}
               hint={t(
                 "Toggle unchanged objects in the comparison sheet to inspect all TMDL objects.",
@@ -384,7 +384,7 @@ export default function TmdlCompareScreen() {
             />
           ) : (
             <EmptyState
-              icon={icons.layers ?? icons.key}
+              icon={icons.key}
               title={t("Compare TMDL & Glossary")}
               hint={t(
                 "Open the comparison form to edit inputs, load a stored TMDL document, and run the diff.",
@@ -476,7 +476,7 @@ export default function TmdlCompareScreen() {
                 {result.glossarySummary.map((g) => (
                   <View
                     key={g.term}
-                    className="border-t border-border pt-2 gap-1"
+                    className="gap-1 border-t border-border pt-2"
                   >
                     <Text className="font-body-semibold text-[13px] text-foreground">
                       {g.term}

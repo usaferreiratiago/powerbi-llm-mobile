@@ -7,25 +7,25 @@ import { Text, View } from "react-native";
 import { useToast } from "@/components/ui/Toast";
 import { trimmedOrUndefined, useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    EmptyState,
-    ErrorBox,
-    Field,
-    formatDate,
-    icons,
-    KeyValue,
-    Screen,
-    Sheet,
-    SkeletonRows,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  EmptyState,
+  ErrorBox,
+  Field,
+  formatDate,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
-import { api, can, qk, type SourceType } from "@/lib/api";
-import { errorMessage, http, orgPath } from "@/lib/http";
-import { useOrg, useOrgRole } from "@/lib/use-org";
+import { qk, type SourceType } from "@/lib/api";
+import { asList, errorMessage, http, orgPath } from "@/lib/http";
+import { useOrg } from "@/lib/use-org";
 
 interface SemanticModelItem {
   id: string;
@@ -61,13 +61,22 @@ const EMPTY = {
 
 const PAGE_LIMIT = 12;
 
-export default function ModelsIndexScreen() {
+export default function ModelsIndexScreen({
+  onSelectModel,
+}: {
+  onSelectModel?: (modelId: string) => void;
+}) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const { orgId } = useOrg();
-  const role = useOrgRole(orgId);
-  const canEdit = can(role, "EDITOR");
+  const { orgId, canAdmin, role } = useOrg();
+
+  const normalizedRole = String(role ?? "").toUpperCase();
+  const canEdit =
+    canAdmin ||
+    normalizedRole === "EDITOR" ||
+    normalizedRole === "ADMIN" ||
+    normalizedRole === "OWNER";
 
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState(false);
@@ -80,8 +89,12 @@ export default function ModelsIndexScreen() {
     orgId,
     `/models?page=${page}&limit=${PAGE_LIMIT}`,
     {
-      queryKey: qk.models(orgId, page),
-      queryFn: () => api.models(orgId, page, PAGE_LIMIT),
+      select: (raw) => {
+        if (raw && typeof raw === "object" && "items" in raw) {
+          return raw as ModelsListResponse;
+        }
+        return { items: asList<SemanticModelItem>(raw) };
+      },
     },
   );
 
@@ -96,7 +109,12 @@ export default function ModelsIndexScreen() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
 
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: qk.modelsAll(orgId) });
+    void queryClient.invalidateQueries({
+      queryKey: qk.feature(orgId, "/models"),
+    });
+    void queryClient.invalidateQueries({
+      queryKey: qk.models(orgId, page),
+    });
   };
 
   const create = useMutation({
@@ -108,11 +126,12 @@ export default function ModelsIndexScreen() {
         ...(description ? { description } : {}),
       });
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       refresh();
       toast.show({ message: t("Model created") });
       setOpen(false);
       setPage(1);
+      onSelectModel?.(created.id);
     },
   });
 
@@ -170,13 +189,24 @@ export default function ModelsIndexScreen() {
                   value={formatDate(item.updatedAt, i18n.language)}
                 />
               ) : null}
+
+              {onSelectModel ? (
+                <View className="flex-row flex-wrap gap-stack">
+                  <Btn
+                    small
+                    variant="secondary"
+                    label={t("Open model")}
+                    onPress={() => onSelectModel(item.id)}
+                  />
+                </View>
+              ) : null}
             </Card>
           ),
           empty: modelsQuery.isLoading ? (
             <SkeletonRows />
           ) : modelsQuery.error ? undefined : (
             <EmptyState
-              icon={icons.layers ?? icons.key}
+              icon={icons.key}
               title={t("No semantic models")}
               hint={t("Add a model, then define and approve its measures.")}
               action={

@@ -7,32 +7,25 @@ import { ScrollView, Text, View } from "react-native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    KeyValue,
-    Screen,
-    Sheet,
-    SkeletonRows,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
-import {
-    api,
-    can,
-    qk,
-    splitSynonyms,
-    type Measure,
-    type MeasureInput,
-} from "@/lib/api";
-import { errorMessage } from "@/lib/http";
-import { useOrg, useOrgRole } from "@/lib/use-org";
+import { api, qk, type Measure, type MeasureInput } from "@/lib/api";
+import { asList, errorMessage } from "@/lib/http";
+import { useOrg } from "@/lib/use-org";
 
 type TabMode = "measures" | "llm";
 
@@ -62,6 +55,13 @@ const EMPTY_MEASURE = {
   synonyms: "",
 };
 
+function splitSynonyms(raw: string): string[] {
+  return raw
+    .split(/[,\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 export default function ModelDetailScreen({
   modelId,
   onDeleted,
@@ -72,10 +72,16 @@ export default function ModelDetailScreen({
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const { orgId } = useOrg();
-  const role = useOrgRole(orgId);
-  const canEdit = can(role, "EDITOR");
-  const canAdmin = can(role, "ADMIN");
+  const { orgId, canAdmin: orgCanAdmin, role } = useOrg();
+
+  const normalizedRole = String(role ?? "").toUpperCase();
+  const canEdit =
+    orgCanAdmin ||
+    normalizedRole === "EDITOR" ||
+    normalizedRole === "ADMIN" ||
+    normalizedRole === "OWNER";
+  const canAdmin =
+    orgCanAdmin || normalizedRole === "ADMIN" || normalizedRole === "OWNER";
 
   const [tab, setTab] = useState<TabMode>("measures");
   const [page, setPage] = useState(1);
@@ -90,18 +96,13 @@ export default function ModelDetailScreen({
   const modelQuery = useOrgQuery<SemanticModelDetail>(
     orgId,
     `/models/${modelId}`,
-    {
-      queryKey: qk.model(orgId, modelId),
-      queryFn: () => api.model(orgId, modelId),
-    },
   );
 
   const measuresQuery = useOrgQuery<Measure[]>(
     orgId,
     `/models/${modelId}/measures`,
     {
-      queryKey: qk.measures(orgId, modelId),
-      queryFn: () => api.measures(orgId, modelId),
+      select: (raw) => asList<Measure>(raw),
     },
   );
 
@@ -109,8 +110,6 @@ export default function ModelDetailScreen({
     orgId,
     `/models/${modelId}/llm-context`,
     {
-      queryKey: qk.llm(orgId, modelId),
-      queryFn: () => api.llmContext(orgId, modelId),
       enabled: tab === "llm",
     },
   );
@@ -142,7 +141,7 @@ export default function ModelDetailScreen({
     mutationFn: () => api.approveModel(orgId, modelId),
     onSuccess: () => {
       refresh();
-      void queryClient.invalidateQueries({ queryKey: qk.modelsAll(orgId) });
+      void queryClient.invalidateQueries({ queryKey: qk.models(orgId) });
       toast.show({ message: t("Model approved") });
     },
     onError: (error) => toast.show({ message: errorMessage(error) }),
@@ -151,7 +150,7 @@ export default function ModelDetailScreen({
   const deleteModel = useMutation({
     mutationFn: () => api.deleteModel(orgId, modelId),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: qk.modelsAll(orgId) });
+      void queryClient.invalidateQueries({ queryKey: qk.models(orgId) });
       toast.show({ message: t("Model deleted") });
       onDeleted?.();
     },
@@ -334,7 +333,7 @@ export default function ModelDetailScreen({
                     small
                     variant="secondary"
                     label={item.approved ? t("Revoke") : t("Approve")}
-                    icon={icons.check ?? icons.key}
+                    icon={icons.key}
                     loading={
                       approval.isPending && approval.variables?.id === item.id
                     }
@@ -369,7 +368,7 @@ export default function ModelDetailScreen({
               <SkeletonRows />
             ) : measuresQuery.error ? undefined : (
               <EmptyState
-                icon={icons.layers ?? icons.key}
+                icon={icons.key}
                 title={t("No measures")}
                 hint={t(
                   "Add DAX or SQL measures with a business definition and synonyms.",
@@ -412,7 +411,7 @@ export default function ModelDetailScreen({
                       small
                       variant="secondary"
                       label={t("Approve models")}
-                      icon={icons.check ?? icons.key}
+                      icon={icons.key}
                       loading={approveModel.isPending}
                       onPress={() => approveModel.mutate()}
                     />

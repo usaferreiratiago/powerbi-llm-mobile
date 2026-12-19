@@ -8,20 +8,20 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    KeyValue,
-    Screen,
-    Sheet,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  StatusBadge,
 } from "@/features/ui";
 import { qk } from "@/lib/api";
 import { asList, enc, errorMessage, http, orgPath } from "@/lib/http";
@@ -102,6 +102,7 @@ interface OptimizeMeasuresBatchResult {
 }
 
 interface FormState {
+  [key: string]: string;
   name: string;
   semanticModelId: string;
   sourceMeasureId: string;
@@ -111,7 +112,6 @@ interface FormState {
   synonyms: string;
   improvementComparison: string;
   improvementPercentage: string;
-  approved: boolean;
 }
 
 const LIMITS = {
@@ -131,7 +131,6 @@ const EMPTY_FORM: FormState = {
   synonyms: "",
   improvementComparison: "",
   improvementPercentage: "0",
-  approved: false,
 };
 
 function parseSynonyms(raw: string): string[] {
@@ -209,6 +208,7 @@ export default function MeasuresImprovedAiScreen() {
   const [editing, setEditing] = useState<
     MeasuresImprovedAiRecord | "new" | null
   >(null);
+  const [approvedDraft, setApprovedDraft] = useState(false);
   const editorForm = useForm(EMPTY_FORM);
   const { setValues: setEditorValues } = editorForm;
   const ev = editorForm.values;
@@ -253,7 +253,6 @@ export default function MeasuresImprovedAiScreen() {
   const manifestQuery = useOrgQuery<McpManifestResponse>(
     orgId,
     "/measures-improved-ai/mcp/manifest",
-    { retry: false },
   );
 
   const models = modelsQuery.data ?? [];
@@ -274,6 +273,7 @@ export default function MeasuresImprovedAiScreen() {
         ...EMPTY_FORM,
         semanticModelId: selectedModelId || models[0]?.id || "",
       });
+      setApprovedDraft(false);
       return;
     }
     setEditorValues({
@@ -286,8 +286,8 @@ export default function MeasuresImprovedAiScreen() {
       synonyms: editing.synonyms.join(", "),
       improvementComparison: editing.improvementComparison ?? "",
       improvementPercentage: String(editing.improvementPercentage ?? 0),
-      approved: Boolean(editing.approved),
     });
+    setApprovedDraft(Boolean(editing.approved));
   }, [editing, models, selectedModelId, setEditorValues]);
 
   const refresh = () => {
@@ -341,7 +341,7 @@ export default function MeasuresImprovedAiScreen() {
             synonyms,
             improvementComparison: ev.improvementComparison.trim() || null,
             improvementPercentage,
-            approved: ev.approved,
+            approved: approvedDraft,
           },
         );
       }
@@ -357,7 +357,7 @@ export default function MeasuresImprovedAiScreen() {
         synonyms,
         improvementComparison: ev.improvementComparison.trim() || undefined,
         improvementPercentage,
-        approved: ev.approved,
+        approved: approvedDraft,
       });
     },
     onSuccess: (saved) => {
@@ -880,10 +880,8 @@ export default function MeasuresImprovedAiScreen() {
 
         <Toggle
           label={t("Approved")}
-          value={ev.approved}
-          onChange={(val) =>
-            setEditorValues((prev) => ({ ...prev, approved: val }))
-          }
+          value={approvedDraft}
+          onChange={setApprovedDraft}
         />
       </Sheet>
 
@@ -949,6 +947,7 @@ export default function MeasuresImprovedAiScreen() {
               label={t("Use improved DAX")}
               onPress={() => {
                 setAnalyzerOpen(false);
+                setApprovedDraft(false);
                 setEditing("new");
                 setEditorValues({
                   ...EMPTY_FORM,
