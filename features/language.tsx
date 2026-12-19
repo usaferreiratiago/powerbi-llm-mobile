@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
-import {
+import i18n, {
   changeLanguageAndPersist,
   LANGUAGE_OPTIONS,
   normalizeLanguageCode,
@@ -15,21 +15,28 @@ import { cn } from "@/lib/utils";
 import { Icon, icons, Sheet } from "./ui";
 
 export function LanguageButton({ onDark = false }: { onDark?: boolean }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const c = useThemeColors();
   const toast = useToast();
   const [open, setOpen] = useState(false);
+  const [isChanging, setIsChanging] = useState(false);
+
+  const options = Array.isArray(LANGUAGE_OPTIONS) ? LANGUAGE_OPTIONS : [];
+  const activeLocale = normalizeLanguageCode(i18n.language ?? "en");
   const current =
-    LANGUAGE_OPTIONS.find(
-      (option) => option.code === normalizeLanguageCode(i18n.language),
-    ) ?? LANGUAGE_OPTIONS[0];
+    options.find((option) => option.code === activeLocale) ?? options[0];
   const tint = onDark ? c.sidebarForeground : c.foreground;
+
+  if (!current) {
+    return null;
+  }
 
   return (
     <>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${t("Language")}: ${current.nativeLabel}`}
+        disabled={isChanging}
         onPress={() => setOpen(true)}
         className={cn(
           "min-h-[44px] flex-row items-center gap-stack rounded-control px-[12px]",
@@ -51,7 +58,7 @@ export function LanguageButton({ onDark = false }: { onDark?: boolean }) {
         title={t("Language")}
         onClose={() => setOpen(false)}
       >
-        {LANGUAGE_OPTIONS.map((option) => {
+        {options.map((option) => {
           const selected = option.code === current.code;
           return (
             <Pressable
@@ -59,13 +66,22 @@ export function LanguageButton({ onDark = false }: { onDark?: boolean }) {
               accessibilityRole="radio"
               accessibilityState={{ selected }}
               accessibilityLabel={option.nativeLabel}
+              disabled={isChanging}
               onPress={() => {
                 setOpen(false);
-                void changeLanguageAndPersist(option.code).then(() =>
-                  toast.show({
-                    message: `${t("Language set to")} ${option.nativeLabel}`,
-                  }),
-                );
+                if (option.code === current.code) {
+                  return;
+                }
+                setIsChanging(true);
+                void changeLanguageAndPersist(option.code)
+                  .then(() => {
+                    toast.show({
+                      message: `${t("Language set to")} ${option.nativeLabel}`,
+                    });
+                  })
+                  .finally(() => {
+                    setIsChanging(false);
+                  });
               }}
               className="min-h-[52px] flex-row items-center gap-item rounded-control px-[12px] active:bg-secondary"
             >
