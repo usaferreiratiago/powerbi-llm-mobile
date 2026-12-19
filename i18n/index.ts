@@ -1,14 +1,22 @@
-// i18next setup for the phone app: same resources as the web app, language persisted on the device.
+// i18next setup for the Ledger mobile app.
+// Uses the same translation resources as the web application and persists
+// the selected language on the device.
+
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { getLocales } from "expo-localization";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
-import { resources } from "./resources";
+import {
+  DEFAULT_LANGUAGE,
+  resources,
+  SUPPORTED_LANGUAGES,
+  type SupportedLanguage,
+} from "./resources";
 
-export const LANGUAGE_STORAGE_KEY = "app_language";
+export const LANGUAGE_STORAGE_KEY = "ledger.language";
 
-export type SupportedLocale = "en" | "pt" | "es" | "fr" | "de" | "it";
+export type SupportedLocale = SupportedLanguage;
 
 export interface LanguageOption {
   code: SupportedLocale;
@@ -30,52 +38,109 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
     label: "Portuguese (Brazil)",
     nativeLabel: "Português (Brasil)",
   },
-  { code: "es", shortLabel: "ES", label: "Spanish", nativeLabel: "Español" },
-  { code: "fr", shortLabel: "FR", label: "French", nativeLabel: "Français" },
-  { code: "de", shortLabel: "DE", label: "German", nativeLabel: "Deutsch" },
-  { code: "it", shortLabel: "IT", label: "Italian", nativeLabel: "Italiano" },
+  {
+    code: "es",
+    shortLabel: "ES",
+    label: "Spanish",
+    nativeLabel: "Español",
+  },
+  {
+    code: "fr",
+    shortLabel: "FR",
+    label: "French",
+    nativeLabel: "Français",
+  },
+  {
+    code: "de",
+    shortLabel: "DE",
+    label: "German",
+    nativeLabel: "Deutsch",
+  },
+  {
+    code: "it",
+    shortLabel: "IT",
+    label: "Italian",
+    nativeLabel: "Italiano",
+  },
 ];
 
+/**
+ * Converts device/app locale values such as en-US, pt-BR, pt_BR or fr
+ * into one of the language codes supported by resources.ts.
+ */
 export function normalizeLanguageCode(code?: string | null): SupportedLocale {
-  const base = (code ?? "").toLowerCase().split(/[-_]/)[0];
-  return LANGUAGE_OPTIONS.some((option) => option.code === base)
+  const base = (code ?? "").trim().toLowerCase().split(/[-_]/)[0];
+
+  return SUPPORTED_LANGUAGES.includes(base as SupportedLocale)
     ? (base as SupportedLocale)
-    : "en";
+    : DEFAULT_LANGUAGE;
 }
 
-void i18n.use(initReactI18next).init({
-  resources: resources as unknown as Record<
-    string,
-    { translation: Record<string, string> }
-  >,
-  lng: "en",
-  fallbackLng: "en",
-  // Keys are full English sentences, so "." and ":" must not be treated as separators.
+/**
+ * i18next initialization promise.
+ * Callers that need a ready translation instance should await this promise.
+ */
+export const i18nReady = i18n.use(initReactI18next).init({
+  resources,
+  lng: DEFAULT_LANGUAGE,
+  fallbackLng: DEFAULT_LANGUAGE,
+  supportedLngs: [...SUPPORTED_LANGUAGES],
+  load: "languageOnly",
+
+  // Translation keys are complete English sentences and may contain "." or ":".
   keySeparator: false,
   nsSeparator: false,
-  interpolation: { escapeValue: false },
+
+  interpolation: {
+    escapeValue: false,
+  },
+
   returnNull: false,
-  react: { useSuspense: false },
+
+  react: {
+    useSuspense: false,
+  },
 });
 
-/** Applies the saved language, or the phone's language on first launch. */
+/**
+ * Loads the saved language. If this is the first launch, uses the phone's
+ * preferred language. Unsupported device languages fall back to English.
+ */
 export async function loadSavedLanguage(): Promise<void> {
-  let saved: string | null = null;
+  await i18nReady;
+
+  let savedLanguage: string | null = null;
+
   try {
-    saved = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
+    savedLanguage = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
   } catch {
-    saved = null;
+    // Storage may be temporarily unavailable; use the device language.
   }
-  const target = normalizeLanguageCode(saved ?? getLocales()[0]?.languageCode);
-  if (target !== i18n.language) await i18n.changeLanguage(target);
+
+  const deviceLanguage = getLocales()[0]?.languageCode;
+  const targetLanguage = normalizeLanguageCode(savedLanguage ?? deviceLanguage);
+
+  if (i18n.language !== targetLanguage) {
+    await i18n.changeLanguage(targetLanguage);
+  }
 }
 
+/**
+ * Changes the active language and persists the selection.
+ * The UI language is changed even if device storage is unavailable.
+ */
 export async function changeLanguageAndPersist(code: string): Promise<void> {
-  const target = normalizeLanguageCode(code);
-  await i18n.changeLanguage(target);
-  await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, target).catch(
-    () => undefined,
-  );
+  await i18nReady;
+
+  const targetLanguage = normalizeLanguageCode(code);
+
+  await i18n.changeLanguage(targetLanguage);
+
+  try {
+    await AsyncStorage.setItem(LANGUAGE_STORAGE_KEY, targetLanguage);
+  } catch {
+    // Keep the selected language active for this session.
+  }
 }
 
 export default i18n;
