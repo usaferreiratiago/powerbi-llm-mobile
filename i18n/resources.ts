@@ -1687,6 +1687,7 @@ const portugueseTranslation: Record<string, string> = {
     "Excluir {{name}}? Isso removerá a medida aprimorada por IA. Esta ação não pode ser desfeita.",
   "Multi-Tenant Cloud App Registrations (Azure, AWS & GCP)":
     "Registros de Aplicativos em Nuvem Multi-Tenant (Azure, AWS e GCP)",
+
 };
 
 /**
