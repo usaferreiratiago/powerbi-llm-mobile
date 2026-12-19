@@ -1,0 +1,594 @@
+// VPN: per-organization VPN / Zero Trust gateway settings, connectivity test and session access check.
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+
+import { Toggle } from "@/components/native";
+import { trimmedOrUndefined, useForm, useOrgQuery } from "@/features/hooks";
+import {
+    Banner,
+    Btn,
+    Card,
+    ErrorBox,
+    Field,
+    formatDate,
+    icons,
+    KeyValue,
+    Screen,
+    SectionTitle,
+    SelectField,
+    SkeletonRows,
+    StatusBadge,
+} from "@/features/ui";
+import { qk } from "@/lib/api";
+import { errorMessage, http, orgPath } from "@/lib/http";
+import { useSession } from "@/lib/session";
+import { useOrg } from "@/lib/use-org";
+
+interface VpnProvider {
+  code: string;
+  label: string;
+}
+
+interface VpnConfig {
+  organizationId: string;
+  configured: boolean;
+  source: "database" | "environment";
+  provider: string;
+  displayName: string | null;
+  gatewayHost: string | null;
+  gatewayPort: number;
+  ztnaTelemetryUrl: string | null;
+  profileName: string | null;
+  realm: string | null;
+  authMethod: string;
+  clientId: string | null;
+  hasClientSecret: boolean;
+  clientSecretHint: string | null;
+  hasApiToken: boolean;
+  apiTokenHint: string | null;
+  allowedCidrs: string[];
+  requireZtnaPosture: boolean;
+  healthCheckPath: string | null;
+  isActive: boolean;
+  lastTestedAt: string | null;
+  lastTestStatus: string | null;
+  lastTestLatencyMs: number | null;
+  updatedAt: string | null;
+}
+
+interface VpnTest {
+  healthy: boolean;
+  status: string;
+  gateway: string | null;
+  cidrAllowed: boolean | null;
+  ztnaPostureVerified: boolean | null;
+  reachability: {
+    reachable: boolean;
+    latencyMs: number;
+    error?: string;
+  } | null;
+  issues: string[];
+}
+
+interface VpnSessionCheck {
+  allowed: boolean;
+  isActive: boolean;
+  clientIp: string;
+  inAllowedCidr: boolean;
+  ztnaCompliant: boolean;
+  profileName: string | null;
+}
+
+type Notice = { tone: "info" | "success" | "error"; text: string };
+
+const DEFAULT_PROVIDERS: VpnProvider[] = [
+  {
+    code: "FORTICLIENT_ZTNA",
+    label: "FortiClient VPN & Zero Trust Fabric Agent",
+  },
+  { code: "FORTINET_EMS", label: "Fortinet FortiClient EMS" },
+  { code: "CISCO_ANYCONNECT", label: "Cisco Secure Client / AnyConnect" },
+  { code: "GLOBALPROTECT", label: "Palo Alto GlobalProtect" },
+  { code: "ZSCALER_ZPA", label: "Zscaler Private Access (ZPA)" },
+];
+
+const EMPTY = {
+  displayName: "",
+  gatewayHost: "",
+  gatewayPort: "443",
+  ztnaTelemetryUrl: "",
+  profileName: "",
+  realm: "",
+  authMethod: "SAML_SSO",
+  clientId: "",
+  clientSecret: "",
+  apiToken: "",
+  allowedCidrs: "",
+  healthCheckPath: "",
+  testClientIp: "",
+  testZtnaTag: "",
+  sessionClientIp: "",
+  sessionZtnaTag: "",
+};
+
+const parseCidrs = (raw: string) =>
+  raw
+    .split(/[\n,]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+export default function VpnScreen() {
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const { orgId, organization } = useOrg();
+  const { token } = useSession();
+  const base = `${orgPath(orgId)}/vpn`;
+
+  const providersQuery = useOrgQuery<VpnProvider[]>(orgId, "/vpn/providers", {
+    select: (raw) => {
+      const list = (raw as { providers?: VpnProvider[] } | null)?.providers;
+      return Array.isArray(list) && list.length > 0 ? list : DEFAULT_PROVIDERS;
+    },
+  });
+  const config = useOrgQuery<VpnConfig>(orgId, "/vpn/config");
+
+  const form = useForm(EMPTY);
+  const { setValues } = form;
+  const [provider, setProvider] = useState("FORTICLIENT_ZTNA");
+  const [requireZtnaPosture, setRequireZtnaPosture] = useState(false);
+  const [isActive, setIsActive] = useState(true);
+  const [probeReachability, setProbeReachability] = useState(false);
+  const [testResult, setTestResult] = useState<VpnTest | null>(null);
+  const [sessionResult, setSessionResult] = useState<VpnSessionCheck | null>(
+    null,
+  );
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  useEffect(() => {
+    const cfg = config.data;
+    if (!cfg) return;
+    setProvider(cfg.provider || "FORTICLIENT_ZTNA");
+    setValues((current) => ({
+      ...current,
+      displayName: cfg.displayName ?? "",
+      gatewayHost: cfg.gatewayHost ?? "",
+      gatewayPort: String(cfg.gatewayPort ?? 443),
+      ztnaTelemetryUrl: cfg.ztnaTelemetryUrl ?? "",
+      profileName: cfg.profileName ?? "",
+      realm: cfg.realm ?? "",
+      authMethod: cfg.authMethod || "SAML_SSO",
+      clientId: cfg.clientId ?? "",
+      clientSecret: "",
+      apiToken: "",
+      allowedCidrs: (cfg.allowedCidrs ?? []).join("\n"),
+      healthCheckPath: cfg.healthCheckPath ?? "",
+    }));
+    setRequireZtnaPosture(cfg.requireZtnaPosture);
+    setIsActive(cfg.isActive);
+  }, [config.data, setValues]);
+
+  const v = form.values;
+  const providers = providersQuery.data ?? DEFAULT_PROVIDERS;
+  const refreshConfig = () =>
+    void queryClient.invalidateQueries({
+      queryKey: qk.feature(orgId, "/vpn/config"),
+    });
+
+  const save = useMutation({
+    mutationFn: () => {
+      const port = Number(v.gatewayPort);
+      return http<VpnConfig>("PUT", `${base}/config`, {
+        provider,
+        displayName: trimmedOrUndefined(v.displayName),
+        gatewayHost: trimmedOrUndefined(v.gatewayHost),
+        gatewayPort:
+          Number.isInteger(port) && port > 0 && port <= 65535 ? port : 443,
+        ztnaTelemetryUrl: trimmedOrUndefined(v.ztnaTelemetryUrl),
+        profileName: trimmedOrUndefined(v.profileName),
+        realm: trimmedOrUndefined(v.realm),
+        authMethod: v.authMethod.trim() || "SAML_SSO",
+        clientId: trimmedOrUndefined(v.clientId),
+        ...(v.clientSecret.trim()
+          ? { clientSecret: v.clientSecret.trim() }
+          : {}),
+        ...(v.apiToken.trim() ? { apiToken: v.apiToken.trim() } : {}),
+        allowedCidrs: parseCidrs(v.allowedCidrs),
+        healthCheckPath: trimmedOrUndefined(v.healthCheckPath),
+        requireZtnaPosture,
+        isActive,
+      });
+    },
+    onSuccess: (updated) => {
+      queryClient.setQueryData(qk.feature(orgId, "/vpn/config"), updated);
+      setNotice({
+        tone: "success",
+        text: t("Organization VPN configuration saved."),
+      });
+    },
+    onError: (error) =>
+      setNotice({
+        tone: "error",
+        text: errorMessage(
+          error,
+          "Unable to save organization VPN configuration.",
+        ),
+      }),
+  });
+
+  const test = useMutation({
+    mutationFn: () =>
+      http<VpnTest>("POST", `${base}/test`, {
+        ...(v.testClientIp.trim() ? { clientIp: v.testClientIp.trim() } : {}),
+        ...(v.testZtnaTag.trim() ? { ztnaTag: v.testZtnaTag.trim() } : {}),
+        probeReachability,
+      }),
+    onSuccess: (result) => {
+      setTestResult(result);
+      refreshConfig();
+      setNotice({
+        tone: result.healthy ? "success" : "info",
+        text: result.healthy
+          ? t("VPN connectivity and policy check passed (HEALTHY).")
+          : t("VPN check completed with status: {{status}}.", {
+              status: result.status,
+            }),
+      });
+    },
+    onError: (error) =>
+      setNotice({
+        tone: "error",
+        text: errorMessage(error, "Unable to run VPN test."),
+      }),
+  });
+
+  const checkSession = useMutation({
+    mutationFn: () =>
+      http<VpnSessionCheck>("POST", `${base}/session-check`, {
+        clientIp: v.sessionClientIp.trim(),
+        ...(v.sessionZtnaTag.trim()
+          ? { ztnaTag: v.sessionZtnaTag.trim() }
+          : {}),
+      }),
+    onSuccess: (result) => {
+      setSessionResult(result);
+      setNotice({
+        tone: result.allowed ? "success" : "info",
+        text: result.allowed
+          ? t("Session allowed for {{clientIp}}.", {
+              clientIp: result.clientIp,
+            })
+          : t("Session denied for {{clientIp}}.", {
+              clientIp: result.clientIp,
+            }),
+      });
+    },
+    onError: (error) =>
+      setNotice({
+        tone: "error",
+        text: errorMessage(error, "Unable to evaluate VPN session access."),
+      }),
+  });
+
+  const cfg = config.data;
+  const yesNo = (value: boolean | null | undefined) =>
+    value == null ? "—" : value ? t("Yes") : t("No");
+
+  return (
+    <Screen
+      title={t("VPN")}
+      description={t("Multi-Tenant VPN & Zero Trust Gateway")}
+      refreshing={config.isRefetching}
+      onRefresh={() => {
+        void config.refetch();
+        void providersQuery.refetch();
+      }}
+    >
+      {notice ? <Banner tone={notice.tone}>{notice.text}</Banner> : null}
+      {config.isLoading ? <SkeletonRows rows={2} /> : null}
+      {config.error ? (
+        <ErrorBox
+          message={errorMessage(
+            config.error,
+            "Unable to load VPN configuration.",
+          )}
+          retryLabel={t("Retry")}
+          onRetry={() => void config.refetch()}
+        />
+      ) : null}
+
+      <Card>
+        <KeyValue
+          label={t("Organization")}
+          value={organization?.name ?? orgId}
+        />
+        <KeyValue
+          label={t("Session")}
+          value={token ? t("Authenticated") : t("Unauthenticated")}
+        />
+        <KeyValue
+          label={t("Configured")}
+          value={
+            <StatusBadge
+              status={cfg?.configured ? "ACTIVE" : "INACTIVE"}
+              label={cfg?.configured ? t("Configured") : t("None")}
+            />
+          }
+        />
+        {cfg ? <KeyValue label={t("Source")} value={t(cfg.source)} /> : null}
+        <KeyValue
+          label={t("Status")}
+          value={
+            cfg?.lastTestStatus ? (
+              <StatusBadge status={cfg.lastTestStatus} />
+            ) : (
+              t("Not tested")
+            )
+          }
+        />
+        {cfg?.lastTestedAt ? (
+          <KeyValue
+            label={t("Last test")}
+            value={`${formatDate(cfg.lastTestedAt, i18n.language)}${cfg.lastTestLatencyMs != null ? ` · ${cfg.lastTestLatencyMs} ms` : ""}`}
+          />
+        ) : null}
+      </Card>
+
+      <Card>
+        <SectionTitle>{t("Organization VPN Configuration")}</SectionTitle>
+        <SelectField
+          label={t("VPN / ZTNA Provider")}
+          options={providers.map((item) => ({
+            value: item.code,
+            label: t(item.label),
+          }))}
+          value={provider}
+          onChange={setProvider}
+        />
+        <Field
+          label={t("Profile Display Name")}
+          value={v.displayName}
+          onChangeText={form.set("displayName")}
+          placeholder={t("Corporate FortiClient Zero Trust Fabric")}
+          autoCapitalize="words"
+        />
+        <Field
+          label={t("VPN Gateway Host / IP")}
+          value={v.gatewayHost}
+          onChangeText={form.set("gatewayHost")}
+          autoCorrect={false}
+          mono
+        />
+        <Field
+          label={t("Gateway Port")}
+          value={v.gatewayPort}
+          onChangeText={form.set("gatewayPort")}
+          keyboardType="number-pad"
+          mono
+        />
+        <Field
+          label={t("Zero Trust Telemetry / EMS URL (optional)")}
+          value={v.ztnaTelemetryUrl}
+          onChangeText={form.set("ztnaTelemetryUrl")}
+          keyboardType="url"
+          autoCorrect={false}
+          mono
+        />
+        <Field
+          label={t("VPN Profile / Tunnel Name")}
+          value={v.profileName}
+          onChangeText={form.set("profileName")}
+          autoCorrect={false}
+        />
+        <Field
+          label={t("Realm / User Group (optional)")}
+          value={v.realm}
+          onChangeText={form.set("realm")}
+          autoCorrect={false}
+        />
+        <Field
+          label={t("Authentication Method")}
+          value={v.authMethod}
+          onChangeText={form.set("authMethod")}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          mono
+        />
+        <Field
+          label={t("Client ID / App Identifier (optional)")}
+          value={v.clientId}
+          onChangeText={form.set("clientId")}
+          autoCorrect={false}
+          mono
+        />
+        <Field
+          label={t("Client Secret / PSK (optional)")}
+          value={v.clientSecret}
+          onChangeText={form.set("clientSecret")}
+          secureTextEntry
+          mono
+          placeholder={
+            cfg?.hasClientSecret
+              ? t("Saved (enter a new value to rotate)")
+              : t("Enter client secret or pre-shared key")
+          }
+          hint={cfg?.clientSecretHint ?? undefined}
+        />
+        <Field
+          label={t("Telemetry / Management API Token (optional)")}
+          value={v.apiToken}
+          onChangeText={form.set("apiToken")}
+          secureTextEntry
+          mono
+          placeholder={
+            cfg?.hasApiToken
+              ? t("Saved (enter a new value to rotate)")
+              : t("Enter EMS or gateway API token")
+          }
+          hint={cfg?.apiTokenHint ?? undefined}
+        />
+        <Field
+          label={t("Allowed CIDRs")}
+          value={v.allowedCidrs}
+          onChangeText={form.set("allowedCidrs")}
+          area
+          mono
+          autoCorrect={false}
+          hint={t("One per line or comma-separated")}
+        />
+        <Field
+          label={t("Health Check Path (optional)")}
+          value={v.healthCheckPath}
+          onChangeText={form.set("healthCheckPath")}
+          autoCorrect={false}
+          mono
+        />
+        <Toggle
+          label={t("Require Zero Trust Fabric Agent / posture tag")}
+          value={requireZtnaPosture}
+          onChange={setRequireZtnaPosture}
+        />
+        <Toggle
+          label={t("VPN integration active")}
+          value={isActive}
+          onChange={setIsActive}
+        />
+        <Btn
+          label={t("Save VPN Configuration")}
+          loading={save.isPending}
+          onPress={() => save.mutate()}
+        />
+      </Card>
+
+      <Card>
+        <SectionTitle>{t("Connection & Posture Test")}</SectionTitle>
+        <Field
+          label={t("Client IP to Validate (optional)")}
+          value={v.testClientIp}
+          onChangeText={form.set("testClientIp")}
+          keyboardType="numbers-and-punctuation"
+          autoCorrect={false}
+          mono
+        />
+        <Field
+          label={t("Zero Trust / Fabric Agent Tag (optional)")}
+          value={v.testZtnaTag}
+          onChangeText={form.set("testZtnaTag")}
+          autoCorrect={false}
+          mono
+        />
+        <Toggle
+          label={t("Perform live TCP reachability probe to gateway port")}
+          value={probeReachability}
+          onChange={setProbeReachability}
+        />
+        <Btn
+          variant="secondary"
+          label={t("Run VPN Test")}
+          icon={icons.play}
+          loading={test.isPending}
+          onPress={() => test.mutate()}
+        />
+        {testResult ? (
+          <>
+            <KeyValue
+              label={t("Status")}
+              value={
+                <StatusBadge
+                  status={testResult.healthy ? "HEALTHY" : testResult.status}
+                  label={testResult.status}
+                />
+              }
+            />
+            {testResult.gateway ? (
+              <KeyValue label={t("Gateway")} value={testResult.gateway} mono />
+            ) : null}
+            <KeyValue
+              label={t("CIDR allowed")}
+              value={yesNo(testResult.cidrAllowed)}
+            />
+            <KeyValue
+              label={t("Zero Trust posture verified")}
+              value={yesNo(testResult.ztnaPostureVerified)}
+            />
+            {testResult.reachability ? (
+              <KeyValue
+                label={t("Reachability")}
+                value={
+                  testResult.reachability.reachable
+                    ? `${testResult.reachability.latencyMs} ms`
+                    : testResult.reachability.error || t("No")
+                }
+              />
+            ) : null}
+            {testResult.issues.length > 0 ? (
+              <Banner tone="info">{testResult.issues.join("\n")}</Banner>
+            ) : null}
+          </>
+        ) : null}
+      </Card>
+
+      <Card>
+        <SectionTitle>{t("Session Access Check")}</SectionTitle>
+        <Field
+          label={t("Source Client IP")}
+          value={v.sessionClientIp}
+          onChangeText={form.set("sessionClientIp")}
+          keyboardType="numbers-and-punctuation"
+          autoCorrect={false}
+          mono
+        />
+        <Field
+          label={t("Zero Trust / Fabric Agent Tag (optional)")}
+          value={v.sessionZtnaTag}
+          onChangeText={form.set("sessionZtnaTag")}
+          autoCorrect={false}
+          mono
+        />
+        <Btn
+          variant="secondary"
+          label={t("Check Session Access")}
+          icon={icons.shield}
+          loading={checkSession.isPending}
+          disabled={!v.sessionClientIp.trim()}
+          onPress={() => checkSession.mutate()}
+        />
+        {sessionResult ? (
+          <>
+            <KeyValue
+              label={t("Session")}
+              value={
+                <StatusBadge
+                  status={sessionResult.allowed ? "ACTIVE" : "INACTIVE"}
+                  label={sessionResult.allowed ? t("Allowed") : t("Denied")}
+                />
+              }
+            />
+            <KeyValue
+              label={t("Source Client IP")}
+              value={sessionResult.clientIp}
+              mono
+            />
+            <KeyValue
+              label={t("In allowed CIDR")}
+              value={yesNo(sessionResult.inAllowedCidr)}
+            />
+            <KeyValue
+              label={t("Zero Trust compliant")}
+              value={yesNo(sessionResult.ztnaCompliant)}
+            />
+            {sessionResult.profileName ? (
+              <KeyValue
+                label={t("VPN Profile / Tunnel Name")}
+                value={sessionResult.profileName}
+              />
+            ) : null}
+          </>
+        ) : null}
+      </Card>
+    </Screen>
+  );
+}
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}

@@ -9,7 +9,18 @@ import { api, qk, type Measure } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
 import { splitList } from "@/lib/roles";
 
-import { Badge, Banner, Body, Btn, Card, CodeBlock, confirm, Field, icons, Sheet } from "./ui";
+import {
+  Badge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  CodeBlock,
+  confirm,
+  Field,
+  icons,
+  Sheet,
+} from "./ui";
 
 export function MeasureCard({
   measure,
@@ -30,15 +41,20 @@ export function MeasureCard({
   const toast = useToast();
   const queryClient = useQueryClient();
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: qk.measures(orgId, modelId) });
+    void queryClient.invalidateQueries({
+      queryKey: qk.measures(orgId, modelId),
+    });
     void queryClient.invalidateQueries({ queryKey: qk.llm(orgId, modelId) });
   };
 
   const approval = useMutation({
-    mutationFn: (approve: boolean) => api.setMeasureApproval(orgId, modelId, measure.id, approve),
+    mutationFn: (approve: boolean) =>
+      api.setMeasureApproval(orgId, modelId, measure.id, approve),
     onSuccess: (_data, approve) => {
       refresh();
-      toast.show({ message: approve ? t("Measure approved") : t("Approval revoked") });
+      toast.show({
+        message: approve ? t("Measure approved") : t("Approval revoked"),
+      });
     },
     onError: (error) => toast.show({ message: errorMessage(error) }),
   });
@@ -66,11 +82,18 @@ export function MeasureCard({
   return (
     <Card>
       <View className="flex-row items-start gap-item">
-        <Text className="flex-1 font-body-semibold text-[16px] leading-[22px] text-foreground">{measure.name}</Text>
-        <Badge label={measure.approved ? t("Approved") : t("Pending review")} tone={measure.approved ? "success" : "warning"} />
+        <Text className="flex-1 font-body-semibold text-[16px] leading-[22px] text-foreground">
+          {measure.name}
+        </Text>
+        <Badge
+          label={measure.approved ? t("Approved") : t("Pending review")}
+          tone={measure.approved ? "success" : "warning"}
+        />
       </View>
       <CodeBlock maxHeight={160}>{measure.expression}</CodeBlock>
-      {measure.businessDefinition ? <Body>{measure.businessDefinition}</Body> : null}
+      {measure.businessDefinition ? (
+        <Body>{measure.businessDefinition}</Body>
+      ) : null}
       {measure.description ? <Body muted>{measure.description}</Body> : null}
       {measure.synonyms?.length ? (
         <View className="flex-row flex-wrap gap-stack">
@@ -91,9 +114,24 @@ export function MeasureCard({
               onPress={() => approval.mutate(!measure.approved)}
             />
           ) : null}
-          {canEdit ? <Btn small variant="secondary" label={t("Edit")} icon={icons.edit} onPress={() => onEdit(measure)} /> : null}
           {canEdit ? (
-            <Btn small variant="ghost" label={t("Delete")} icon={icons.trash} loading={remove.isPending} onPress={() => void askDelete()} />
+            <Btn
+              small
+              variant="secondary"
+              label={t("Edit")}
+              icon={icons.edit}
+              onPress={() => onEdit(measure)}
+            />
+          ) : null}
+          {canEdit ? (
+            <Btn
+              small
+              variant="ghost"
+              label={t("Delete")}
+              icon={icons.trash}
+              loading={remove.isPending}
+              onPress={() => void askDelete()}
+            />
           ) : null}
         </View>
       ) : null}
@@ -141,13 +179,21 @@ export function MeasureSheet({
         businessDefinition: businessDefinition.trim() || undefined,
         synonyms: splitList(synonyms),
       };
-      return measure ? api.updateMeasure(orgId, modelId, measure.id, body) : api.createMeasure(orgId, modelId, body);
+      return measure
+        ? api.updateMeasure(orgId, modelId, measure.id, body)
+        : api.createMeasure(orgId, modelId, body);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: qk.measures(orgId, modelId) });
+      void queryClient.invalidateQueries({
+        queryKey: qk.measures(orgId, modelId),
+      });
       void queryClient.invalidateQueries({ queryKey: qk.llm(orgId, modelId) });
       toast.show({
-        message: measure ? (measure.approved ? t("Saved — approval revoked, needs re-review") : t("Measure saved")) : t("Measure added"),
+        message: measure
+          ? measure.approved
+            ? t("Saved — approval revoked, needs re-review")
+            : t("Measure saved")
+          : t("Measure added"),
       });
       onClose();
     },
@@ -168,14 +214,53 @@ export function MeasureSheet({
       }
     >
       {measure?.approved ? (
-        <Banner tone="info">{t("Editing a measure revokes its approval. Only approved measures reach the LLM.")}</Banner>
+        <Banner tone="info">
+          {t(
+            "Editing a measure revokes its approval. Only approved measures reach the LLM.",
+          )}
+        </Banner>
       ) : null}
-      {save.error ? <Banner tone="error">{errorMessage(save.error)}</Banner> : null}
-      <Field label={t("Name")} value={name} onChangeText={setName} autoCapitalize="sentences" />
-      <Field label={t("Expression (DAX / SQL)")} value={expression} onChangeText={setExpression} area mono placeholder="SUM ( Sales[Amount] )" autoCorrect={false} />
-      <Field label={t("Business definition")} value={businessDefinition} onChangeText={setBusinessDefinition} area autoCapitalize="sentences" />
-      <Field label={t("Description")} value={description} onChangeText={setDescription} area autoCapitalize="sentences" />
-      <Field label={t("Synonyms")} value={synonyms} onChangeText={setSynonyms} hint={t("Comma-separated")} />
+      {save.error ? (
+        <Banner tone="error">{errorMessage(save.error)}</Banner>
+      ) : null}
+      <Field
+        label={t("Name")}
+        value={name}
+        onChangeText={setName}
+        autoCapitalize="sentences"
+      />
+      <Field
+        label={t("Expression (DAX / SQL)")}
+        value={expression}
+        onChangeText={setExpression}
+        area
+        mono
+        placeholder="SUM ( Sales[Amount] )"
+        autoCorrect={false}
+      />
+      <Field
+        label={t("Business definition")}
+        value={businessDefinition}
+        onChangeText={setBusinessDefinition}
+        area
+        autoCapitalize="sentences"
+      />
+      <Field
+        label={t("Description")}
+        value={description}
+        onChangeText={setDescription}
+        area
+        autoCapitalize="sentences"
+      />
+      <Field
+        label={t("Synonyms")}
+        value={synonyms}
+        onChangeText={setSynonyms}
+        hint={t("Comma-separated")}
+      />
     </Sheet>
   );
+}
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

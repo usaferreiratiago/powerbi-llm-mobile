@@ -1,6 +1,13 @@
 // Shared building blocks for every Ledger screen: page shell, cards, fields, badges, sheets and states.
 import { SymbolView, type AndroidSymbol, type SFSymbol } from "expo-symbols";
-import { createContext, useContext, useState, useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -76,11 +83,23 @@ export const icons = {
   server: { ios: "server.rack", android: "dns" },
 } satisfies Record<string, IconSpec>;
 
-export function Icon({ icon, size = 20, color }: { icon: IconSpec; size?: number; color?: string }) {
+export function Icon({
+  icon,
+  size = 20,
+  color,
+}: {
+  icon: IconSpec;
+  size?: number;
+  color?: string;
+}) {
   const c = useThemeColors();
   return (
     <SymbolView
-      name={{ ios: icon.ios as SFSymbol, android: icon.android as AndroidSymbol, web: icon.android as AndroidSymbol }}
+      name={{
+        ios: icon.ios as SFSymbol,
+        android: icon.android as AndroidSymbol,
+        web: icon.android as AndroidSymbol,
+      }}
       size={size}
       tintColor={color ?? c.foreground}
     />
@@ -89,24 +108,49 @@ export function Icon({ icon, size = 20, color }: { icon: IconSpec; size?: number
 
 /* ------------------------------ Drawer ------------------------------- */
 
-export const DrawerContext = createContext<{ open: () => void }>({ open: () => undefined });
+export const DrawerContext = createContext<{ open: () => void }>({
+  open: () => undefined,
+});
 
 /* ------------------------------- Brand ------------------------------- */
 
-export function Logo({ onDark = false, size = 32 }: { onDark?: boolean; size?: number }) {
+export function Logo({
+  onDark = false,
+  size = 32,
+}: {
+  onDark?: boolean;
+  size?: number;
+}) {
   const bar = size / 8;
   return (
-    <View className="flex-row items-center gap-stack" accessibilityRole="header" accessibilityLabel="Ledger">
+    <View
+      className="flex-row items-center gap-stack"
+      accessibilityRole="header"
+      accessibilityLabel="Ledger"
+    >
       <View
         className="items-end justify-center rounded-control bg-primary"
-        style={{ width: size, height: size, flexDirection: "row", gap: bar / 1.5, paddingBottom: size / 4 }}
+        style={{
+          width: size,
+          height: size,
+          flexDirection: "row",
+          gap: bar / 1.5,
+          paddingBottom: size / 4,
+        }}
       >
         {[0.32, 0.5, 0.2].map((h, i) => (
-          <View key={i} className="rounded-sm bg-primary-foreground" style={{ width: bar, height: size * h }} />
+          <View
+            key={i}
+            className="rounded-sm bg-primary-foreground"
+            style={{ width: bar, height: size * h }}
+          />
         ))}
       </View>
       <Text
-        className={cn("font-display", onDark ? "text-sidebar-foreground" : "text-foreground")}
+        className={cn(
+          "font-display",
+          onDark ? "text-sidebar-foreground" : "text-foreground",
+        )}
         style={{ fontSize: size * 0.56, letterSpacing: -0.4 }}
       >
         Ledger
@@ -168,21 +212,36 @@ export function Screen<T = unknown>({
     gap: 16,
   };
   const refreshControl = onRefresh ? (
-    <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} />
+    <RefreshControl
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      tintColor={c.primary}
+    />
   ) : undefined;
   const header = (
     <View style={readable} className="gap-item">
-      {description ? <Text className="font-body text-[15px] leading-[21px] text-muted-foreground">{description}</Text> : null}
+      {description ? (
+        <Text className="font-body text-[15px] leading-[21px] text-muted-foreground">
+          {description}
+        </Text>
+      ) : null}
       {children}
     </View>
   );
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+    >
       <View className="flex-1 bg-background">
         <View
           className="flex-row items-center gap-inline border-b-hairline border-border bg-background px-stack pb-stack"
-          style={{ paddingTop: insets.top + 4, paddingLeft: 8 + insets.left, paddingRight: 8 + insets.right }}
+          style={{
+            paddingTop: insets.top + 4,
+            paddingLeft: 8 + insets.left,
+            paddingRight: 8 + insets.right,
+          }}
         >
           <Pressable
             accessibilityRole="button"
@@ -190,9 +249,19 @@ export function Screen<T = unknown>({
             onPress={onBack ?? drawer.open}
             className="min-h-[44px] min-w-[44px] items-center justify-center rounded-control active:bg-secondary"
           >
-            <Icon icon={onBack ? { ios: "chevron.left", android: "arrow_back" } : icons.menu} size={22} />
+            <Icon
+              icon={
+                onBack
+                  ? { ios: "chevron.left", android: "arrow_back" }
+                  : icons.menu
+              }
+              size={22}
+            />
           </Pressable>
-          <Text accessibilityRole="header" className="flex-1 font-display text-[20px] leading-[26px] text-foreground">
+          <Text
+            accessibilityRole="header"
+            className="flex-1 font-display text-[20px] leading-[26px] text-foreground"
+          >
             {title}
           </Text>
           {actions.map((action) => (
@@ -215,16 +284,30 @@ export function Screen<T = unknown>({
           <FlatList
             data={list.data}
             keyExtractor={list.keyExtractor}
-            renderItem={({ item, index }) => <View style={readable}>{list.renderItem(item, index)}</View>}
+            renderItem={({ item, index }) => (
+              <View style={readable}>{list.renderItem(item, index)}</View>
+            )}
             ListHeaderComponent={header}
-            ListEmptyComponent={list.empty ? <View style={readable}>{list.empty}</View> : undefined}
-            ListFooterComponent={list.footer ? <View style={readable}>{list.footer}</View> : undefined}
+            ListEmptyComponent={
+              list.empty ? (
+                <View style={readable}>{list.empty}</View>
+              ) : undefined
+            }
+            ListFooterComponent={
+              list.footer ? (
+                <View style={readable}>{list.footer}</View>
+              ) : undefined
+            }
             contentContainerStyle={padding}
             keyboardShouldPersistTaps="handled"
             refreshControl={refreshControl}
           />
         ) : (
-          <ScrollView contentContainerStyle={padding} keyboardShouldPersistTaps="handled" refreshControl={refreshControl}>
+          <ScrollView
+            contentContainerStyle={padding}
+            keyboardShouldPersistTaps="handled"
+            refreshControl={refreshControl}
+          >
             {header}
           </ScrollView>
         )}
@@ -243,56 +326,137 @@ export function Screen<T = unknown>({
 
 /* ------------------------------- Layout ------------------------------ */
 
-export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <View className={cn("gap-item rounded-card border-hairline border-border bg-card p-inset", className)}>{children}</View>;
-}
-
-export function SectionTitle({ children, detail }: { children: string; detail?: string }) {
+export function Card({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <View className="gap-inline">
-      <Text accessibilityRole="header" className="font-display text-[17px] leading-[22px] text-foreground">
-        {children}
-      </Text>
-      {detail ? <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">{detail}</Text> : null}
+    <View
+      className={cn(
+        "gap-item rounded-card border-hairline border-border bg-card p-inset",
+        className,
+      )}
+    >
+      {children}
     </View>
   );
 }
 
-export function Body({ children, muted = false, className }: { children: ReactNode; muted?: boolean; className?: string }) {
+export function SectionTitle({
+  children,
+  detail,
+}: {
+  children: string;
+  detail?: string;
+}) {
   return (
-    <Text className={cn("font-body text-[15px] leading-[21px]", muted ? "text-muted-foreground" : "text-foreground", className)}>
+    <View className="gap-inline">
+      <Text
+        accessibilityRole="header"
+        className="font-display text-[17px] leading-[22px] text-foreground"
+      >
+        {children}
+      </Text>
+      {detail ? (
+        <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
+          {detail}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+export function Body({
+  children,
+  muted = false,
+  className,
+}: {
+  children: ReactNode;
+  muted?: boolean;
+  className?: string;
+}) {
+  return (
+    <Text
+      className={cn(
+        "font-body text-[15px] leading-[21px]",
+        muted ? "text-muted-foreground" : "text-foreground",
+        className,
+      )}
+    >
       {children}
     </Text>
   );
 }
 
-export function Mono({ children, className, selectable = true }: { children: ReactNode; className?: string; selectable?: boolean }) {
+export function Mono({
+  children,
+  className,
+  selectable = true,
+}: {
+  children: ReactNode;
+  className?: string;
+  selectable?: boolean;
+}) {
   return (
-    <Text selectable={selectable} className={cn("font-mono text-[12px] leading-[18px] text-foreground", className)}>
+    <Text
+      selectable={selectable}
+      className={cn(
+        "font-mono text-[12px] leading-[18px] text-foreground",
+        className,
+      )}
+    >
       {children}
     </Text>
   );
 }
 
 /** Scrollable block for code, DAX, TMDL and JSON. */
-export function CodeBlock({ children, maxHeight = 280 }: { children: string; maxHeight?: number }) {
+export function CodeBlock({
+  children,
+  maxHeight = 280,
+}: {
+  children: string;
+  maxHeight?: number;
+}) {
   return (
-    <ScrollView nestedScrollEnabled style={{ maxHeight }} className="rounded-control bg-muted" contentContainerStyle={{ padding: 12 }}>
+    <ScrollView
+      nestedScrollEnabled
+      style={{ maxHeight }}
+      className="rounded-control bg-muted"
+      contentContainerStyle={{ padding: 12 }}
+    >
       <Mono>{children}</Mono>
     </ScrollView>
   );
 }
 
-export function KeyValue({ label, value, mono = false }: { label: string; value: ReactNode; mono?: boolean }) {
+export function KeyValue({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: ReactNode;
+  mono?: boolean;
+}) {
   return (
     <View className="flex-row items-start justify-between gap-item py-inline">
-      <Text className="font-body text-[13px] leading-[18px] text-muted-foreground" style={{ flexShrink: 0, maxWidth: "45%" }}>
+      <Text
+        className="font-body text-[13px] leading-[18px] text-muted-foreground"
+        style={{ flexShrink: 0, maxWidth: "45%" }}
+      >
         {label}
       </Text>
       {typeof value === "string" || typeof value === "number" ? (
         <Text
           selectable
-          className={cn("flex-1 text-right text-[13px] leading-[18px] text-foreground", mono ? "font-mono" : "font-body-medium")}
+          className={cn(
+            "flex-1 text-right text-[13px] leading-[18px] text-foreground",
+            mono ? "font-mono" : "font-body-medium",
+          )}
         >
           {value}
         </Text>
@@ -303,19 +467,42 @@ export function KeyValue({ label, value, mono = false }: { label: string; value:
   );
 }
 
-export function StatTile({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+export function StatTile({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string | number;
+  hint?: string;
+}) {
   return (
     <View className="min-w-[140px] flex-1 gap-inline rounded-card border-hairline border-border bg-card p-inset">
-      <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">{label}</Text>
-      <Text className="font-display text-[28px] leading-[34px] text-foreground" style={{ fontVariant: ["tabular-nums"] }}>
+      <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
+        {label}
+      </Text>
+      <Text
+        className="font-display text-[28px] leading-[34px] text-foreground"
+        style={{ fontVariant: ["tabular-nums"] }}
+      >
         {value}
       </Text>
-      {hint ? <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">{hint}</Text> : null}
+      {hint ? (
+        <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
+          {hint}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
-export function ProgressBar({ value, tone = "primary" }: { value: number; tone?: "primary" | "success" }) {
+export function ProgressBar({
+  value,
+  tone = "primary",
+}: {
+  value: number;
+  tone?: "primary" | "success";
+}) {
   const pct = Math.max(0, Math.min(100, value));
   return (
     <View
@@ -323,7 +510,13 @@ export function ProgressBar({ value, tone = "primary" }: { value: number; tone?:
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }}
       className="h-[8px] overflow-hidden rounded-full bg-muted"
     >
-      <View className={cn("h-full rounded-full", tone === "success" ? "bg-success" : "bg-primary")} style={{ width: `${pct}%` }} />
+      <View
+        className={cn(
+          "h-full rounded-full",
+          tone === "success" ? "bg-success" : "bg-primary",
+        )}
+        style={{ width: `${pct}%` }}
+      />
     </View>
   );
 }
@@ -354,11 +547,24 @@ const btnText = {
   destructive: "text-destructive-foreground",
 };
 
-export function Btn({ label, onPress, variant = "primary", icon, loading = false, disabled = false, className, small = false }: BtnProps) {
+export function Btn({
+  label,
+  onPress,
+  variant = "primary",
+  icon,
+  loading = false,
+  disabled = false,
+  className,
+  small = false,
+}: BtnProps) {
   const c = useThemeColors();
   const inactive = disabled || loading;
   const color =
-    variant === "primary" ? c.primaryForeground : variant === "destructive" ? c.destructiveForeground : c.foreground;
+    variant === "primary"
+      ? c.primaryForeground
+      : variant === "destructive"
+        ? c.destructiveForeground
+        : c.foreground;
   return (
     <Pressable
       accessibilityRole="button"
@@ -374,8 +580,19 @@ export function Btn({ label, onPress, variant = "primary", icon, loading = false
         className,
       )}
     >
-      {loading ? <ActivityIndicator size="small" color={color} /> : icon ? <Icon icon={icon} size={18} color={color} /> : null}
-      <Text className={cn("font-body-semibold text-[15px] leading-[20px]", btnText[variant])}>{label}</Text>
+      {loading ? (
+        <ActivityIndicator size="small" color={color} />
+      ) : icon ? (
+        <Icon icon={icon} size={18} color={color} />
+      ) : null}
+      <Text
+        className={cn(
+          "font-body-semibold text-[15px] leading-[20px]",
+          btnText[variant],
+        )}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -388,11 +605,21 @@ interface FieldProps extends Omit<TextInputProps, "onChange"> {
   area?: boolean;
 }
 
-export function Field({ label, hint, error, mono = false, area = false, className, ...props }: FieldProps) {
+export function Field({
+  label,
+  hint,
+  error,
+  mono = false,
+  area = false,
+  className,
+  ...props
+}: FieldProps) {
   const c = useThemeColors();
   return (
     <View className="gap-inline">
-      <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">{label}</Text>
+      <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
+        {label}
+      </Text>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={c.mutedForeground}
@@ -409,9 +636,13 @@ export function Field({ label, hint, error, mono = false, area = false, classNam
         {...props}
       />
       {error ? (
-        <Text className="font-body text-[13px] leading-[18px] text-destructive">{error}</Text>
+        <Text className="font-body text-[13px] leading-[18px] text-destructive">
+          {error}
+        </Text>
       ) : hint ? (
-        <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">{hint}</Text>
+        <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
+          {hint}
+        </Text>
       ) : null}
     </View>
   );
@@ -436,8 +667,15 @@ export function Chips<T extends string>({
 }) {
   return (
     <View className="gap-inline">
-      {label ? <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">{label}</Text> : null}
-      <View className="flex-row flex-wrap gap-stack" accessibilityRole="radiogroup">
+      {label ? (
+        <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
+          {label}
+        </Text>
+      ) : null}
+      <View
+        className="flex-row flex-wrap gap-stack"
+        accessibilityRole="radiogroup"
+      >
         {options.map((option) => {
           const selected = option.value === value;
           return (
@@ -449,10 +687,17 @@ export function Chips<T extends string>({
               onPress={() => onChange(option.value)}
               className={cn(
                 "min-h-[44px] items-center justify-center rounded-control border-hairline px-[14px]",
-                selected ? "border-foreground bg-foreground" : "border-border bg-card active:bg-secondary",
+                selected
+                  ? "border-foreground bg-foreground"
+                  : "border-border bg-card active:bg-secondary",
               )}
             >
-              <Text className={cn("font-body-medium text-[14px] leading-[20px]", selected ? "text-background" : "text-foreground")}>
+              <Text
+                className={cn(
+                  "font-body-medium text-[14px] leading-[20px]",
+                  selected ? "text-background" : "text-foreground",
+                )}
+              >
                 {option.label}
               </Text>
             </Pressable>
@@ -481,14 +726,21 @@ export function SelectField<T extends string>({
   const current = options.find((option) => option.value === value);
   return (
     <View className="gap-inline">
-      <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">{label}</Text>
+      <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
+        {label}
+      </Text>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label ?? placeholder ?? ""}`}
         onPress={() => setOpen(true)}
         className="min-h-[44px] flex-row items-center gap-stack rounded-control border-hairline border-border bg-card px-[12px] py-[10px] active:bg-secondary"
       >
-        <Text className={cn("flex-1 font-body text-[16px]", current ? "text-foreground" : "text-muted-foreground")}>
+        <Text
+          className={cn(
+            "flex-1 font-body text-[16px]",
+            current ? "text-foreground" : "text-muted-foreground",
+          )}
+        >
           {current?.label ?? placeholder ?? ""}
         </Text>
         <Icon icon={icons.chevronDown} size={18} />
@@ -505,8 +757,12 @@ export function SelectField<T extends string>({
             }}
             className="min-h-[48px] flex-row items-center gap-item rounded-control px-[12px] active:bg-secondary"
           >
-            <Text className="flex-1 font-body text-[16px] leading-[22px] text-foreground">{option.label}</Text>
-            {option.value === value ? <Icon icon={icons.check} size={18} /> : null}
+            <Text className="flex-1 font-body text-[16px] leading-[22px] text-foreground">
+              {option.label}
+            </Text>
+            {option.value === value ? (
+              <Icon icon={icons.check} size={18} />
+            ) : null}
           </Pressable>
         ))}
       </Sheet>
@@ -533,58 +789,157 @@ const toneText: Record<Tone, string> = {
   info: "text-foreground",
 };
 
-export function Badge({ label, tone = "neutral" }: { label: string; tone?: Tone }) {
+export function Badge({
+  label,
+  tone = "neutral",
+}: {
+  label: string;
+  tone?: Tone;
+}) {
   return (
-    <View className={cn("self-start rounded-full px-[10px] py-[3px]", toneBox[tone])}>
-      <Text className={cn("font-body-medium text-[12px] leading-[16px]", toneText[tone])}>{label}</Text>
+    <View
+      className={cn(
+        "self-start rounded-full px-[10px] py-[3px]",
+        toneBox[tone],
+      )}
+    >
+      <Text
+        className={cn(
+          "font-body-medium text-[12px] leading-[16px]",
+          toneText[tone],
+        )}
+      >
+        {label}
+      </Text>
     </View>
   );
 }
 
 const statusTone = (status: string): Tone => {
   const value = status.toUpperCase();
-  if (["APPROVED", "ENRICHED", "HEALTHY", "ACTIVE", "CONNECTED", "OK", "SUCCESS", "COMPARED", "IMPROVED"].includes(value)) return "success";
-  if (["DRAFT", "RAW", "PENDING", "WARNING", "MEDIUM", "ADDED"].includes(value)) return "warning";
-  if (["ERROR", "FAILED", "UNHEALTHY", "REMOVED", "HIGH", "CRITICAL", "INACTIVE"].includes(value)) return "danger";
+  if (
+    [
+      "APPROVED",
+      "ENRICHED",
+      "HEALTHY",
+      "ACTIVE",
+      "CONNECTED",
+      "OK",
+      "SUCCESS",
+      "COMPARED",
+      "IMPROVED",
+    ].includes(value)
+  )
+    return "success";
+  if (["DRAFT", "RAW", "PENDING", "WARNING", "MEDIUM", "ADDED"].includes(value))
+    return "warning";
+  if (
+    [
+      "ERROR",
+      "FAILED",
+      "UNHEALTHY",
+      "REMOVED",
+      "HIGH",
+      "CRITICAL",
+      "INACTIVE",
+    ].includes(value)
+  )
+    return "danger";
   return "neutral";
 };
 
-export function StatusBadge({ status, label }: { status: string; label?: string }) {
+export function StatusBadge({
+  status,
+  label,
+}: {
+  status: string;
+  label?: string;
+}) {
   return <Badge label={label ?? status} tone={statusTone(status)} />;
 }
 
 export function RoleBadge({ role }: { role: Role | string }) {
-  return <Badge label={role} tone={role === "OWNER" ? "warning" : role === "ADMIN" ? "info" : "neutral"} />;
+  return (
+    <Badge
+      label={role}
+      tone={
+        role === "OWNER" ? "warning" : role === "ADMIN" ? "info" : "neutral"
+      }
+    />
+  );
 }
 
 /* ------------------------------- States ------------------------------ */
 
-export function Banner({ tone, children }: { tone: "info" | "success" | "error"; children: string }) {
+export function Banner({
+  tone,
+  children,
+}: {
+  tone: "info" | "success" | "error";
+  children: string;
+}) {
   const c = useThemeColors();
-  const color = tone === "error" ? c.destructive : tone === "success" ? c.success : c.foreground;
+  const color =
+    tone === "error"
+      ? c.destructive
+      : tone === "success"
+        ? c.success
+        : c.foreground;
   return (
     <View
       accessibilityRole="alert"
       className={cn(
         "flex-row items-start gap-stack rounded-control p-[12px]",
-        tone === "error" ? "bg-destructive/10" : tone === "success" ? "bg-success/10" : "bg-secondary",
+        tone === "error"
+          ? "bg-destructive/10"
+          : tone === "success"
+            ? "bg-success/10"
+            : "bg-secondary",
       )}
     >
       <View className="pt-[1px]">
-        <Icon icon={tone === "error" ? icons.warning : tone === "success" ? icons.checkCircle : icons.info} size={18} color={color} />
+        <Icon
+          icon={
+            tone === "error"
+              ? icons.warning
+              : tone === "success"
+                ? icons.checkCircle
+                : icons.info
+          }
+          size={18}
+          color={color}
+        />
       </View>
-      <Text selectable className="flex-1 font-body text-[14px] leading-[20px] text-foreground">
+      <Text
+        selectable
+        className="flex-1 font-body text-[14px] leading-[20px] text-foreground"
+      >
         {children}
       </Text>
     </View>
   );
 }
 
-export function ErrorBox({ message, retryLabel, onRetry }: { message: string; retryLabel?: string; onRetry?: () => void }) {
+export function ErrorBox({
+  message,
+  retryLabel,
+  onRetry,
+}: {
+  message: string;
+  retryLabel?: string;
+  onRetry?: () => void;
+}) {
   return (
     <View className="gap-item">
       <Banner tone="error">{message}</Banner>
-      {onRetry && retryLabel ? <Btn label={retryLabel} variant="secondary" icon={icons.refresh} onPress={onRetry} /> : null}
+      {onRetry && retryLabel ? (
+        <Btn
+          label={retryLabel}
+          variant="secondary"
+          icon={icons.refresh}
+          onPress={onRetry}
+        />
+      ) : null}
     </View>
   );
 }
@@ -606,8 +961,14 @@ export function EmptyState({
       <View className="h-[48px] w-[48px] items-center justify-center rounded-full bg-muted">
         <Icon icon={icon} size={22} color={c.mutedForeground} />
       </View>
-      <Text className="text-center font-display text-[17px] leading-[22px] text-foreground">{title}</Text>
-      {hint ? <Text className="text-center font-body text-[14px] leading-[20px] text-muted-foreground">{hint}</Text> : null}
+      <Text className="text-center font-display text-[17px] leading-[22px] text-foreground">
+        {title}
+      </Text>
+      {hint ? (
+        <Text className="text-center font-body text-[14px] leading-[20px] text-muted-foreground">
+          {hint}
+        </Text>
+      ) : null}
       {action}
     </View>
   );
@@ -617,7 +978,10 @@ export function SkeletonRows({ rows = 4 }: { rows?: number }) {
   return (
     <View className="gap-item" accessibilityLabel="Loading">
       {Array.from({ length: rows }, (_, index) => (
-        <View key={index} className="gap-stack rounded-card border-hairline border-border bg-card p-inset">
+        <View
+          key={index}
+          className="gap-stack rounded-card border-hairline border-border bg-card p-inset"
+        >
           <View className="h-[16px] w-2/3 rounded bg-muted" />
           <View className="h-[12px] w-full rounded bg-muted" />
           <View className="h-[12px] w-1/2 rounded bg-muted" />
@@ -644,14 +1008,25 @@ export function Sheet({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
         <View className="flex-1 bg-background">
           <View
             className="flex-row items-center gap-stack border-b-hairline border-border px-margin pb-stack"
             style={{ paddingTop: Platform.OS === "ios" ? 12 : insets.top + 8 }}
           >
-            <Text accessibilityRole="header" className="flex-1 font-display text-[18px] leading-[24px] text-foreground">
+            <Text
+              accessibilityRole="header"
+              className="flex-1 font-display text-[18px] leading-[24px] text-foreground"
+            >
               {title}
             </Text>
             <Pressable
@@ -665,14 +1040,21 @@ export function Sheet({
           </View>
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: (footer ? 16 : insets.bottom) + 24 }}
+            contentContainerStyle={{
+              padding: 20,
+              gap: 16,
+              paddingBottom: (footer ? 16 : insets.bottom) + 24,
+            }}
           >
             <View style={readable} className="gap-inset">
               {children}
             </View>
           </ScrollView>
           {footer ? (
-            <View className="border-t-hairline border-border px-margin pt-item" style={{ paddingBottom: insets.bottom + 12 }}>
+            <View
+              className="border-t-hairline border-border px-margin pt-item"
+              style={{ paddingBottom: insets.bottom + 12 }}
+            >
               <View style={readable} className="gap-stack">
                 {footer}
               </View>
@@ -703,7 +1085,9 @@ const publish = (next: ConfirmRequest | null) => {
 };
 
 /** Asks before an action that cannot be undone. Resolves true when the person confirms. */
-export function confirm(request: Omit<ConfirmRequest, "resolve">): Promise<boolean> {
+export function confirm(
+  request: Omit<ConfirmRequest, "resolve">,
+): Promise<boolean> {
   return new Promise((resolve) => publish({ ...request, resolve }));
 }
 
@@ -721,13 +1105,32 @@ export function ConfirmHost() {
     publish(null);
   };
   return (
-    <Modal visible={!!request} transparent animationType="fade" onRequestClose={() => answer(false)}>
+    <Modal
+      visible={!!request}
+      transparent
+      animationType="fade"
+      onRequestClose={() => answer(false)}
+    >
       <View className="flex-1 items-center justify-center bg-black/50 px-margin">
-        <View className="w-full max-w-[400px] gap-inset rounded-card bg-card p-margin" accessibilityRole="alert">
-          <Text className="font-display text-[18px] leading-[24px] text-foreground">{request?.title}</Text>
-          {request?.message ? <Text className="font-body text-[15px] leading-[21px] text-muted-foreground">{request.message}</Text> : null}
+        <View
+          className="w-full max-w-[400px] gap-inset rounded-card bg-card p-margin"
+          accessibilityRole="alert"
+        >
+          <Text className="font-display text-[18px] leading-[24px] text-foreground">
+            {request?.title}
+          </Text>
+          {request?.message ? (
+            <Text className="font-body text-[15px] leading-[21px] text-muted-foreground">
+              {request.message}
+            </Text>
+          ) : null}
           <View className="flex-row gap-item">
-            <Btn label={request?.cancelLabel ?? ""} variant="secondary" onPress={() => answer(false)} className="flex-1" />
+            <Btn
+              label={request?.cancelLabel ?? ""}
+              variant="secondary"
+              onPress={() => answer(false)}
+              className="flex-1"
+            />
             <Btn
               label={request?.confirmLabel ?? ""}
               variant={request?.destructive ? "destructive" : "primary"}
@@ -747,7 +1150,13 @@ export function formatDate(value?: string | null, locale?: string): string {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString(locale, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleString(locale, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export const pretty = (value: unknown): string => {
@@ -757,3 +1166,6 @@ export const pretty = (value: unknown): string => {
     return String(value);
   }
 };
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}
