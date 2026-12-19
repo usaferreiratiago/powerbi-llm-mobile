@@ -7,14 +7,20 @@ import { getLocales } from "expo-localization";
 import i18n, { type InitOptions } from "i18next";
 import { initReactI18next } from "react-i18next";
 
-import {
-  DEFAULT_LANGUAGE,
-  resources,
-  SUPPORTED_LANGUAGES,
-  type SupportedLanguage,
-} from "./resources";
+import { resources } from "./resources";
 
 export const LANGUAGE_STORAGE_KEY = "app.language";
+
+export const SUPPORTED_LANGUAGES = [
+  "en",
+  "pt",
+  "es",
+  "fr",
+  "de",
+  "it",
+] as const;
+export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
+export const DEFAULT_LANGUAGE: SupportedLanguage = "en";
 
 export interface LanguageOption {
   code: SupportedLanguage;
@@ -54,7 +60,7 @@ const LANGUAGE_META: Record<SupportedLanguage, Omit<LanguageOption, "code">> = {
     label: "Italian",
     nativeLabel: "Italiano",
   },
-} as Record<SupportedLanguage, Omit<LanguageOption, "code">>;
+};
 
 export const LANGUAGE_OPTIONS: LanguageOption[] = SUPPORTED_LANGUAGES.map(
   (code) => ({
@@ -73,9 +79,9 @@ const isSupported = (value: unknown): value is SupportedLanguage =>
 export const normalizeLanguageCode = (
   value?: string | null,
 ): SupportedLanguage => {
-  if (!value) return "en";
+  if (!value) return DEFAULT_LANGUAGE;
   const code = value.replace("_", "-").split("-")[0].toLowerCase();
-  return isSupported(code) ? code : "en";
+  return isSupported(code) ? code : DEFAULT_LANGUAGE;
 };
 
 /** Language of the device (first supported one in the user's preference list). */
@@ -90,13 +96,13 @@ export const getDeviceLanguage = (): SupportedLanguage => {
   } catch {
     // ignore and fall back to English
   }
-  return "en";
+  return DEFAULT_LANGUAGE;
 };
 
-const options = {
+const options: InitOptions = {
   resources,
-  lng: "en",
-  fallbackLng: "en",
+  lng: DEFAULT_LANGUAGE,
+  fallbackLng: DEFAULT_LANGUAGE,
   supportedLngs: [...SUPPORTED_LANGUAGES],
   load: "languageOnly",
   defaultNS: "translation",
@@ -112,13 +118,11 @@ const options = {
   returnNull: false,
   returnEmptyString: false,
 
-  // Resources are bundled, so initialise synchronously
-  // (`initImmediate` for i18next <= 24, `initAsync` for >= 25).
-  initImmediate: false,
+  // Resources are bundled, so initialize synchronously.
   initAsync: false,
 
   react: { useSuspense: false },
-} as InitOptions;
+};
 
 if (!i18n.isInitialized) {
   void i18n.use(initReactI18next).init(options);
@@ -131,8 +135,8 @@ export const loadStoredLanguage = async (
   forceEnglish = false,
 ): Promise<SupportedLanguage> => {
   if (forceEnglish) {
-    await changeLanguageAndPersist("en");
-    return "en";
+    await changeLanguageAndPersist(DEFAULT_LANGUAGE);
+    return DEFAULT_LANGUAGE;
   }
 
   if (initPromise) {
@@ -144,16 +148,16 @@ export const loadStoredLanguage = async (
       const stored = await AsyncStorage.getItem(LANGUAGE_STORAGE_KEY);
       const target = stored
         ? normalizeLanguageCode(stored)
-        : getDeviceLanguage() || DEFAULT_LANGUAGE || "en";
+        : getDeviceLanguage() || DEFAULT_LANGUAGE;
       if (target !== i18n.language) {
         await i18n.changeLanguage(target);
       }
       return target;
     } catch {
-      if (i18n.language !== "en") {
-        await i18n.changeLanguage("en");
+      if (i18n.language !== DEFAULT_LANGUAGE) {
+        await i18n.changeLanguage(DEFAULT_LANGUAGE);
       }
-      return "en";
+      return DEFAULT_LANGUAGE;
     } finally {
       initPromise = null;
     }
@@ -176,8 +180,24 @@ export const changeLanguageAndPersist = async (lang: string): Promise<void> => {
 /** Alias kept for compatibility with callers expecting `setAppLanguage`. */
 export const setAppLanguage = changeLanguageAndPersist;
 
-// Restore saved preference once on module load (deduplicated via initPromise).
-void loadStoredLanguage();
+let startupLanguageSyncScheduled = false;
 
-export { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, type SupportedLanguage };
+/** Schedules a single post-import restore of the persisted language preference. */
+export const scheduleStoredLanguageSync = (): void => {
+  if (startupLanguageSyncScheduled) return;
+  startupLanguageSyncScheduled = true;
+
+  const run = () => {
+    void loadStoredLanguage();
+  };
+
+  if (typeof queueMicrotask === "function") {
+    queueMicrotask(run);
+  } else {
+    void Promise.resolve().then(run);
+  }
+};
+
+scheduleStoredLanguageSync();
+
 export default i18n;
