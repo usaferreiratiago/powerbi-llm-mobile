@@ -1,5 +1,5 @@
 // Users & Profile: manage organization users, roles, profile details, photos, and passwords.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, Text, View } from "react-native";
@@ -109,25 +109,43 @@ function getInitials(name: string, email?: string): string {
   return `${words[0][0]}${words[1][0]}`.toUpperCase();
 }
 
+function isNotFoundError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const status = (error as { status?: number }).status;
+  return status === 404;
+}
+
+function unwrapUserProfile(raw: unknown): UserProfileView {
+  if (raw && typeof raw === "object" && "user" in raw && raw.user) {
+    return raw.user as UserProfileView;
+  }
+  return raw as UserProfileView;
+}
+
 export default function UserScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
   const { orgId, canAdmin } = useOrg();
 
-  const usersPath = `/users?organizationId=${enc(orgId)}&limit=100`;
+  const usersListQueryKey = ["org-users", orgId] as const;
 
   const me = useOrgQuery<UserProfileView>(orgId, "/users/me", {
-    select: (raw) => {
-      if (raw && typeof raw === "object" && "user" in raw && raw.user) {
-        return raw.user as UserProfileView;
-      }
-      return raw as UserProfileView;
-    },
+    enabled: Boolean(orgId),
+    select: unwrapUserProfile,
   });
 
-  const usersQuery = useOrgQuery<UserProfileView[]>(orgId, usersPath, {
-    select: (raw) => asList<UserProfileView>(raw),
+  // Top-level /users controller (not nested under /organizations/:orgId/users).
+  const usersQuery = useQuery<UserProfileView[]>({
+    queryKey: usersListQueryKey,
+    enabled: Boolean(orgId),
+    queryFn: async () => {
+      const raw = await http<unknown>(
+        "GET",
+        `/users?organizationId=${enc(orgId)}&limit=100`,
+      );
+      return asList<UserProfileView>(raw);
+    },
   });
 
   const [open, setOpen] = useState(false);
@@ -214,9 +232,7 @@ export default function UserScreen() {
   }, [passwordOpen, passwordUser, setPasswordValues]);
 
   const refresh = () => {
-    void queryClient.invalidateQueries({
-      queryKey: qk.feature(orgId, usersPath),
-    });
+    void queryClient.invalidateQueries({ queryKey: usersListQueryKey });
     void queryClient.invalidateQueries({
       queryKey: qk.feature(orgId, "/users/me"),
     });
@@ -391,6 +407,8 @@ export default function UserScreen() {
   const canEditUser = (item: UserProfileView) =>
     currentUser?.id === item.id || canManageOrgUsers;
 
+  const usersListNotFound = isNotFoundError(usersQuery.error);
+
   return (
     <>
       <Screen<UserProfileView>
@@ -528,7 +546,7 @@ export default function UserScreen() {
           empty:
             usersQuery.isLoading || me.isLoading ? (
               <SkeletonRows />
-            ) : usersQuery.error ? undefined : (
+            ) : usersQuery.error && !usersListNotFound ? undefined : (
               <EmptyState
                 icon={icons.key}
                 title={t("No users found")}
@@ -556,7 +574,16 @@ export default function UserScreen() {
           autoCorrect={false}
           autoCapitalize="none"
         />
-        {usersQuery.error ? (
+
+        {usersListNotFound ? (
+          <Banner tone="info">
+            {t(
+              "Organization user directory endpoint is unavailable; showing your current profile.",
+            )}
+          </Banner>
+        ) : null}
+
+        {usersQuery.error && !usersListNotFound ? (
           <ErrorBox
             message={errorMessage(
               usersQuery.error,
