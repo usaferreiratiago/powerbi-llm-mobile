@@ -1,5 +1,5 @@
 // Measures Improved AI: manage, analyze, approve, optimize, and export AI-improved DAX measures.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
@@ -24,7 +24,7 @@ import {
   StatusBadge,
 } from "@/features/ui";
 import { qk } from "@/lib/api";
-import { asList, enc, errorMessage, http, orgPath } from "@/lib/http";
+import { asList, enc, errorMessage, http } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
 
 type ApprovalFilter = "all" | "approved" | "unapproved";
@@ -190,12 +190,17 @@ function isNotFoundError(error: unknown): boolean {
   return status === 404;
 }
 
+function buildImprovedQueryString(orgId: string, modelId: string): string {
+  const params = new URLSearchParams({ organizationId: orgId });
+  if (modelId) params.set("semanticModelId", modelId);
+  return params.toString();
+}
+
 export default function MeasuresImprovedAiScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
   const { orgId, canAdmin } = useOrg();
-  const orgBase = orgPath(orgId);
 
   const [selectedModelId, setSelectedModelId] = useState("");
   const [overwriteExisting, setOverwriteExisting] = useState(true);
@@ -229,31 +234,37 @@ export default function MeasuresImprovedAiScreen() {
   // Exported TMDL preview sheet state
   const [exportedTmdl, setExportedTmdl] = useState<string | null>(null);
 
-  const modelsQuery = useOrgQuery<SemanticModelSummary[]>(
-    orgId,
-    "/semantic-models",
-    {
-      select: (raw) => asList<SemanticModelSummary>(raw),
-    },
-  );
-
-  const measuresQuery = useOrgQuery<MeasureSummary[]>(orgId, "/measures", {
-    select: (raw) => asList<MeasureSummary>(raw),
+  const modelsQuery = useOrgQuery<SemanticModelSummary[]>(orgId, "/models", {
+    select: (raw) => asList<SemanticModelSummary>(raw),
   });
 
-  const improvedQuery = useOrgQuery<MeasuresImprovedAiRecord[]>(
+  const measuresQuery = useOrgQuery<MeasureSummary[]>(
     orgId,
-    "/measures-improved-ai",
+    selectedModelId ? `/models/${enc(selectedModelId)}/measures` : "/measures",
     {
-      select: (raw) =>
-        asList<MeasuresImprovedAiRecord>(raw).map(normalizeRecord),
+      enabled: Boolean(orgId),
+      select: (raw) => asList<MeasureSummary>(raw),
     },
   );
 
-  const manifestQuery = useOrgQuery<McpManifestResponse>(
-    orgId,
-    "/measures-improved-ai/mcp/manifest",
-  );
+  // measures-improved-ai is a top-level controller (/api/v1/measures-improved-ai),
+  // not nested under /organizations/:orgId.
+  const improvedQuery = useQuery<MeasuresImprovedAiRecord[]>({
+    queryKey: ["measures-improved-ai", orgId, selectedModelId],
+    enabled: Boolean(orgId),
+    queryFn: async () => {
+      const qs = buildImprovedQueryString(orgId, selectedModelId);
+      const raw = await http<unknown>("GET", `/measures-improved-ai?${qs}`);
+      return asList<MeasuresImprovedAiRecord>(raw).map(normalizeRecord);
+    },
+  });
+
+  const manifestQuery = useQuery<McpManifestResponse>({
+    queryKey: ["measures-improved-ai", "mcp-manifest"],
+    enabled: Boolean(orgId),
+    queryFn: () =>
+      http<McpManifestResponse>("GET", "/measures-improved-ai/mcp/manifest"),
+  });
 
   const models = modelsQuery.data ?? [];
   const sourceMeasures = measuresQuery.data ?? [];
@@ -292,7 +303,7 @@ export default function MeasuresImprovedAiScreen() {
 
   const refresh = () => {
     void queryClient.invalidateQueries({
-      queryKey: qk.feature(orgId, "/measures-improved-ai"),
+      queryKey: ["measures-improved-ai"],
     });
     void queryClient.invalidateQueries({
       queryKey: qk.feature(orgId, "/measures"),
@@ -625,8 +636,7 @@ export default function MeasuresImprovedAiScreen() {
               icon={icons.key}
               title={t("MeasuresImprovedAi endpoint returned 404")}
               hint={t(
-                "The backend returned 404 for /measures-improved-ai (and nested organization routes). Verify that the MeasuresImprovedAi controller/module is registered on {{baseUrl}}, or create/optimize measures once the endpoint is active.",
-                { baseUrl: orgBase },
+                "Verify that /api/v1/measures-improved-ai is registered and reachable on the backend.",
               )}
               action={
                 <Btn
