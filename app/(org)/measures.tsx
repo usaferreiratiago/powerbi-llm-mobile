@@ -248,17 +248,19 @@ export default function MeasuresScreen() {
           data: paginatedMeasures,
           keyExtractor: (measure) => measure.id,
           renderItem: (measure) => (
-            <MeasureCard
-              measure={measure}
-              orgId={orgId}
-              modelId={modelId}
-              canEdit={canEdit}
-              canApprove={canAdmin}
-              onEdit={(target) => {
-                setEditing(target);
-                setSheetOpen(true);
-              }}
-            />
+            <Card>
+              <MeasureCard
+                measure={measure}
+                orgId={orgId}
+                modelId={modelId}
+                canEdit={canEdit}
+                canApprove={canAdmin}
+                onEdit={(target) => {
+                  setEditing(target);
+                  setSheetOpen(true);
+                }}
+              />
+            </Card>
           ),
           empty:
             models.isLoading || measures.isLoading ? (
