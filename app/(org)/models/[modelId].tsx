@@ -8,7 +8,22 @@ import { Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { MeasureCard, MeasureSheet } from "@/features/measures";
-import { Body, Btn, Card, Chips, CodeBlock, confirm, EmptyState, ErrorBox, icons, pretty, Screen, SectionTitle, SkeletonRows, StatusBadge } from "@/features/ui";
+import {
+    Body,
+    Btn,
+    Card,
+    Chips,
+    CodeBlock,
+    confirm,
+    EmptyState,
+    ErrorBox,
+    icons,
+    pretty,
+    Screen,
+    SectionTitle,
+    SkeletonRows,
+    StatusBadge,
+} from "@/features/ui";
 import { api, qk, type Measure } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
@@ -30,9 +45,21 @@ export default function ModelDetailScreen() {
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>("10");
   const [page, setPage] = useState(1);
 
-  const model = useQuery({ queryKey: qk.model(orgId, modelId), queryFn: () => api.model(orgId, modelId), enabled });
-  const measures = useQuery({ queryKey: qk.measures(orgId, modelId), queryFn: () => api.measures(orgId, modelId), enabled });
-  const llm = useQuery({ queryKey: qk.llm(orgId, modelId), queryFn: () => api.llmContext(orgId, modelId), enabled: enabled && tab === "llm" });
+  const model = useQuery({
+    queryKey: qk.model(orgId, modelId),
+    queryFn: () => api.model(orgId, modelId),
+    enabled,
+  });
+  const measures = useQuery({
+    queryKey: qk.measures(orgId, modelId),
+    queryFn: () => api.measures(orgId, modelId),
+    enabled,
+  });
+  const llm = useQuery({
+    queryKey: qk.llm(orgId, modelId),
+    queryFn: () => api.llmContext(orgId, modelId),
+    enabled: enabled && tab === "llm",
+  });
 
   const approve = useMutation({
     mutationFn: () => api.approveModel(orgId, modelId),
@@ -46,7 +73,9 @@ export default function ModelDetailScreen() {
   const remove = useMutation({
     mutationFn: () => api.deleteModel(orgId, modelId),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["org", orgId, "models"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["org", orgId, "models"],
+      });
       toast.show({ message: t("Model deleted") });
       router.replace("/(org)/models");
     },
@@ -68,7 +97,8 @@ export default function ModelDetailScreen() {
   const size = Number(pageSize);
   const pages = Math.max(1, Math.ceil(all.length / size));
   const safePage = Math.min(page, pages);
-  const visible = tab === "measures" ? all.slice((safePage - 1) * size, safePage * size) : [];
+  const visible =
+    tab === "measures" ? all.slice((safePage - 1) * size, safePage * size) : [];
   const approvedCount = all.filter((measure) => measure.approved).length;
   const llmJson = llm.data ? pretty(llm.data) : "";
 
@@ -76,8 +106,23 @@ export default function ModelDetailScreen() {
     <>
       <Screen<Measure>
         title={model.data?.name ?? t("Semantic models")}
-        onBack={() => (router.canGoBack() ? router.back() : router.replace("/(org)/models"))}
-        actions={canEdit && tab === "measures" ? [{ icon: icons.plus, label: t("Add measure"), onPress: () => { setEditing(null); setSheetOpen(true); } }] : []}
+        onBack={() =>
+          router.canGoBack() ? router.back() : router.replace("/(org)/models")
+        }
+        actions={
+          canEdit && tab === "measures"
+            ? [
+                {
+                  icon: icons.plus,
+                  label: t("Add measure"),
+                  onPress: () => {
+                    setEditing(null);
+                    setSheetOpen(true);
+                  },
+                },
+              ]
+            : []
+        }
         refreshing={measures.isRefetching}
         onRefresh={() => {
           void model.refetch();
@@ -106,38 +151,82 @@ export default function ModelDetailScreen() {
               <EmptyState
                 icon={icons.sigma}
                 title={t("No measures")}
-                hint={t("Add DAX or SQL measures with a business definition and synonyms.")}
-                action={canEdit ? <Btn label={t("Add measure")} icon={icons.plus} onPress={() => { setEditing(null); setSheetOpen(true); }} /> : undefined}
+                hint={t(
+                  "Add DAX or SQL measures with a business definition and synonyms.",
+                )}
+                action={
+                  canEdit ? (
+                    <Btn
+                      label={t("Add measure")}
+                      icon={icons.plus}
+                      onPress={() => {
+                        setEditing(null);
+                        setSheetOpen(true);
+                      }}
+                    />
+                  ) : undefined
+                }
               />
             ),
           footer:
             tab === "measures" && all.length > 0 ? (
               <View className="gap-item">
-                <Chips label={t("Per page:")} options={PAGE_SIZES.map((value) => ({ value, label: value }))} value={pageSize} onChange={(value) => { setPageSize(value); setPage(1); }} />
+                <Chips
+                  label={t("Per page:")}
+                  options={PAGE_SIZES.map((value) => ({ value, label: value }))}
+                  value={pageSize}
+                  onChange={(value) => {
+                    setPageSize(value);
+                    setPage(1);
+                  }}
+                />
                 {pages > 1 ? (
                   <View className="flex-row items-center justify-between gap-item">
-                    <Btn small variant="secondary" label={t("Previous")} disabled={safePage <= 1} onPress={() => setPage(safePage - 1)} />
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Previous")}
+                      disabled={safePage <= 1}
+                      onPress={() => setPage(safePage - 1)}
+                    />
                     <Body muted>
                       {t("Page")} {safePage} / {pages}
                     </Body>
-                    <Btn small variant="secondary" label={t("Next")} disabled={safePage >= pages} onPress={() => setPage(safePage + 1)} />
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Next")}
+                      disabled={safePage >= pages}
+                      onPress={() => setPage(safePage + 1)}
+                    />
                   </View>
                 ) : null}
               </View>
             ) : undefined,
         }}
       >
-        {model.error ? <ErrorBox message={errorMessage(model.error)} retryLabel={t("Retry")} onRetry={() => void model.refetch()} /> : null}
+        {model.error ? (
+          <ErrorBox
+            message={errorMessage(model.error)}
+            retryLabel={t("Retry")}
+            onRetry={() => void model.refetch()}
+          />
+        ) : null}
         {model.data ? (
           <Card>
             <View className="flex-row items-start gap-item">
               <View className="flex-1 gap-inline">
-                <Body muted>{model.data.description || t("No description")}</Body>
+                <Body muted>
+                  {model.data.description || t("No description")}
+                </Body>
                 <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
                   {model.data.sourceType} · v{model.data.version}
                 </Text>
               </View>
-              <StatusBadge status={model.data.status} label={t(model.data.status)} />
+              <StatusBadge
+                status={model.data.status}
+                label={t(model.data.status)}
+              />
             </View>
             <Body>
               {approvedCount} / {all.length} {t("Approved").toLowerCase()}
@@ -145,9 +234,22 @@ export default function ModelDetailScreen() {
             {canAdmin ? (
               <View className="flex-row flex-wrap gap-stack">
                 {model.data.status.toLowerCase() !== "approved" ? (
-                  <Btn small label={t("Approve")} icon={icons.check} loading={approve.isPending} onPress={() => approve.mutate()} />
+                  <Btn
+                    small
+                    label={t("Approve")}
+                    icon={icons.check}
+                    loading={approve.isPending}
+                    onPress={() => approve.mutate()}
+                  />
                 ) : null}
-                <Btn small variant="ghost" label={t("Delete")} icon={icons.trash} loading={remove.isPending} onPress={() => void askDelete()} />
+                <Btn
+                  small
+                  variant="ghost"
+                  label={t("Delete")}
+                  icon={icons.trash}
+                  loading={remove.isPending}
+                  onPress={() => void askDelete()}
+                />
               </View>
             ) : null}
           </Card>
@@ -165,16 +267,30 @@ export default function ModelDetailScreen() {
         />
 
         {tab === "measures" && measures.error ? (
-          <ErrorBox message={errorMessage(measures.error)} retryLabel={t("Retry")} onRetry={() => void measures.refetch()} />
+          <ErrorBox
+            message={errorMessage(measures.error)}
+            retryLabel={t("Retry")}
+            onRetry={() => void measures.refetch()}
+          />
         ) : null}
 
         {tab === "llm" ? (
           <Card>
-            <SectionTitle detail={t("LLM context built from approved measures and glossary only")}>{t("LLM context")}</SectionTitle>
+            <SectionTitle
+              detail={t(
+                "LLM context built from approved measures and glossary only",
+              )}
+            >
+              {t("LLM context")}
+            </SectionTitle>
             {llm.isLoading ? (
               <SkeletonRows rows={1} />
             ) : llm.error ? (
-              <ErrorBox message={errorMessage(llm.error)} retryLabel={t("Retry")} onRetry={() => void llm.refetch()} />
+              <ErrorBox
+                message={errorMessage(llm.error)}
+                retryLabel={t("Retry")}
+                onRetry={() => void llm.refetch()}
+              />
             ) : (
               <>
                 <CodeBlock maxHeight={420}>{llmJson}</CodeBlock>
@@ -182,7 +298,11 @@ export default function ModelDetailScreen() {
                   variant="secondary"
                   label={t("Copy JSON")}
                   icon={icons.copy}
-                  onPress={() => void Clipboard.setStringAsync(llmJson).then(() => toast.show({ message: t("Copied") }))}
+                  onPress={() =>
+                    void Clipboard.setStringAsync(llmJson).then(() =>
+                      toast.show({ message: t("Copied") }),
+                    )
+                  }
                 />
               </>
             )}
@@ -190,7 +310,13 @@ export default function ModelDetailScreen() {
         ) : null}
       </Screen>
 
-      <MeasureSheet visible={sheetOpen} measure={editing} orgId={orgId} modelId={modelId} onClose={() => setSheetOpen(false)} />
+      <MeasureSheet
+        visible={sheetOpen}
+        measure={editing}
+        orgId={orgId}
+        modelId={modelId}
+        onClose={() => setSheetOpen(false)}
+      />
     </>
   );
 }

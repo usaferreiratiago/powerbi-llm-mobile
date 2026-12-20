@@ -6,7 +6,21 @@ import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
-import { Banner, Body, Btn, Chips, EmptyState, ErrorBox, Field, formatDate, icons, Screen, Sheet, SkeletonRows, StatusBadge } from "@/features/ui";
+import {
+    Banner,
+    Body,
+    Btn,
+    Chips,
+    EmptyState,
+    ErrorBox,
+    Field,
+    formatDate,
+    icons,
+    Screen,
+    Sheet,
+    SkeletonRows,
+    StatusBadge,
+} from "@/features/ui";
 import { api, qk, type SemanticModel, type SourceType } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
@@ -29,19 +43,33 @@ export default function ModelsScreen() {
   const [description, setDescription] = useState("");
   const [sourceType, setSourceType] = useState<SourceType>("POWER_BI");
 
-  const models = useQuery({ queryKey: qk.models(orgId, page), queryFn: () => api.models(orgId, page, 20), enabled: !!orgId });
+  const models = useQuery({
+    queryKey: qk.models(orgId, page),
+    queryFn: () => api.models(orgId, page, 20),
+    enabled: !!orgId,
+  });
   const total = models.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / 20));
 
   const create = useMutation({
-    mutationFn: () => api.createModel(orgId, { name: name.trim(), description: description.trim() || undefined, sourceType }),
+    mutationFn: () =>
+      api.createModel(orgId, {
+        name: name.trim(),
+        description: description.trim() || undefined,
+        sourceType,
+      }),
     onSuccess: (model) => {
-      void queryClient.invalidateQueries({ queryKey: ["org", orgId, "models"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["org", orgId, "models"],
+      });
       toast.show({ message: t("Model created") });
       setCreating(false);
       setName("");
       setDescription("");
-      router.push({ pathname: "/(org)/models/[modelId]", params: { modelId: model.id } });
+      router.push({
+        pathname: "/(org)/models/[modelId]",
+        params: { modelId: model.id },
+      });
     },
   });
 
@@ -49,8 +77,20 @@ export default function ModelsScreen() {
     <>
       <Screen<SemanticModel>
         title={t("Semantic models")}
-        description={t("Power BI and warehouse models whose measures you govern.")}
-        actions={canEdit ? [{ icon: icons.plus, label: t("New model"), onPress: () => setCreating(true) }] : []}
+        description={t(
+          "Power BI and warehouse models whose measures you govern.",
+        )}
+        actions={
+          canEdit
+            ? [
+                {
+                  icon: icons.plus,
+                  label: t("New model"),
+                  onPress: () => setCreating(true),
+                },
+              ]
+            : []
+        }
         refreshing={models.isRefetching}
         onRefresh={() => void models.refetch()}
         list={{
@@ -60,16 +100,24 @@ export default function ModelsScreen() {
             <Pressable
               accessibilityRole="link"
               accessibilityLabel={model.name}
-              onPress={() => router.push({ pathname: "/(org)/models/[modelId]", params: { modelId: model.id } })}
+              onPress={() =>
+                router.push({
+                  pathname: "/(org)/models/[modelId]",
+                  params: { modelId: model.id },
+                })
+              }
               className="gap-stack rounded-card border-hairline border-border bg-card p-inset active:bg-secondary"
             >
               <View className="flex-row items-start gap-item">
-                <Text className="flex-1 font-body-semibold text-[16px] leading-[22px] text-foreground">{model.name}</Text>
+                <Text className="flex-1 font-body-semibold text-[16px] leading-[22px] text-foreground">
+                  {model.name}
+                </Text>
                 <StatusBadge status={model.status} label={t(model.status)} />
               </View>
               <Body muted>{model.description || t("No description")}</Body>
               <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
-                {model.sourceType} · v{model.version} · {formatDate(model.updatedAt, i18n.language)}
+                {model.sourceType} · v{model.version} ·{" "}
+                {formatDate(model.updatedAt, i18n.language)}
               </Text>
             </Pressable>
           ),
@@ -80,34 +128,89 @@ export default function ModelsScreen() {
               icon={icons.database}
               title={t("No semantic models")}
               hint={t("Add a model, then define and approve its measures.")}
-              action={canEdit ? <Btn label={t("New model")} icon={icons.plus} onPress={() => setCreating(true)} /> : undefined}
+              action={
+                canEdit ? (
+                  <Btn
+                    label={t("New model")}
+                    icon={icons.plus}
+                    onPress={() => setCreating(true)}
+                  />
+                ) : undefined
+              }
             />
           ),
           footer:
             pages > 1 ? (
               <View className="flex-row items-center justify-between gap-item">
-                <Btn small variant="secondary" label={t("Previous")} disabled={page <= 1} onPress={() => setPage((value) => value - 1)} />
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Previous")}
+                  disabled={page <= 1}
+                  onPress={() => setPage((value) => value - 1)}
+                />
                 <Body muted>
                   {t("Page")} {page} / {pages}
                 </Body>
-                <Btn small variant="secondary" label={t("Next")} disabled={page >= pages} onPress={() => setPage((value) => value + 1)} />
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Next")}
+                  disabled={page >= pages}
+                  onPress={() => setPage((value) => value + 1)}
+                />
               </View>
             ) : undefined,
         }}
       >
-        {models.error ? <ErrorBox message={errorMessage(models.error)} retryLabel={t("Retry")} onRetry={() => void models.refetch()} /> : null}
+        {models.error ? (
+          <ErrorBox
+            message={errorMessage(models.error)}
+            retryLabel={t("Retry")}
+            onRetry={() => void models.refetch()}
+          />
+        ) : null}
       </Screen>
 
       <Sheet
         visible={creating}
         title={t("New semantic model")}
         onClose={() => setCreating(false)}
-        footer={<Btn label={t("Create")} loading={create.isPending} disabled={!name.trim()} onPress={() => create.mutate()} />}
+        footer={
+          <Btn
+            label={t("Create")}
+            loading={create.isPending}
+            disabled={!name.trim()}
+            onPress={() => create.mutate()}
+          />
+        }
       >
-        {create.error ? <Banner tone="error">{errorMessage(create.error)}</Banner> : null}
-        <Field label={t("Name")} value={name} onChangeText={setName} autoCapitalize="sentences" autoFocus />
-        <Field label={t("Description")} value={description} onChangeText={setDescription} area autoCapitalize="sentences" />
-        <Chips label={t("Source")} options={SOURCES.map((source) => ({ ...source, label: t(source.label) }))} value={sourceType} onChange={setSourceType} />
+        {create.error ? (
+          <Banner tone="error">{errorMessage(create.error)}</Banner>
+        ) : null}
+        <Field
+          label={t("Name")}
+          value={name}
+          onChangeText={setName}
+          autoCapitalize="sentences"
+          autoFocus
+        />
+        <Field
+          label={t("Description")}
+          value={description}
+          onChangeText={setDescription}
+          area
+          autoCapitalize="sentences"
+        />
+        <Chips
+          label={t("Source")}
+          options={SOURCES.map((source) => ({
+            ...source,
+            label: t(source.label),
+          }))}
+          value={sourceType}
+          onChange={setSourceType}
+        />
       </Sheet>
     </>
   );

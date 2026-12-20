@@ -6,19 +6,19 @@ import { Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import {
-  Badge,
-  Banner,
-  Body,
-  Btn,
-  Card,
-  confirm,
-  EmptyState,
-  ErrorBox,
-  Field,
-  icons,
-  Screen,
-  Sheet,
-  SkeletonRows,
+    Badge,
+    Banner,
+    Body,
+    Btn,
+    Card,
+    confirm,
+    EmptyState,
+    ErrorBox,
+    Field,
+    icons,
+    Screen,
+    Sheet,
+    SkeletonRows,
 } from "@/features/ui";
 import { api, qk, type GlossaryTerm } from "@/lib/api";
 import { errorMessage } from "@/lib/http";

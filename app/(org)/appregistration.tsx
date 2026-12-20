@@ -1,7 +1,7 @@
 // App Registration: cloud identity applications (Azure, AWS, GCP) the platform signs in with.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from 'react-i18next';
 import { Text, View } from "react-native";
 
 import { Toggle } from "@/components/native";

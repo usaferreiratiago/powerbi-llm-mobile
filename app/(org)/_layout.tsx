@@ -4,7 +4,16 @@ import { Image } from "expo-image";
 import { Redirect, Stack, usePathname, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Animated, Easing, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import {
+  Animated,
+  Easing,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { platformStackOptions } from "@/components/native/stackOptions";
@@ -49,7 +58,10 @@ export default function OrgLayout() {
     }
   }, [me, orgId]);
 
-  const items = useMemo(() => NAV_ITEMS.filter((item) => !item.adminOnly || canAdmin), [canAdmin]);
+  const items = useMemo(
+    () => NAV_ITEMS.filter((item) => !item.adminOnly || canAdmin),
+    [canAdmin],
+  );
   const drawer = useMemo(() => ({ open: () => setOpen(true) }), []);
 
   if (!token) return <Redirect href="/" />;
@@ -70,7 +82,13 @@ export default function OrgLayout() {
   return (
     <DrawerContext.Provider value={drawer}>
       <View style={{ flex: 1 }}>
-        <Stack screenOptions={{ headerShown: false, ...platformStackOptions, contentStyle: { backgroundColor: c.background } }} />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            ...platformStackOptions,
+            contentStyle: { backgroundColor: c.background },
+          }}
+        />
 
         <Animated.View
           pointerEvents={open ? "auto" : "none"}
@@ -100,10 +118,20 @@ export default function OrgLayout() {
             left: 0,
             width: drawerWidth + insets.left,
             paddingLeft: insets.left,
-            transform: [{ translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-(drawerWidth + insets.left), 0] }) }],
+            transform: [
+              {
+                translateX: progress.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [-(drawerWidth + insets.left), 0],
+                }),
+              },
+            ],
           }}
         >
-          <View className="gap-item px-inset pb-item" style={{ paddingTop: insets.top + 12 }}>
+          <View
+            className="gap-item px-inset pb-item"
+            style={{ paddingTop: insets.top + 12 }}
+          >
             <View className="flex-row items-center justify-between">
               <Logo onDark size={28} />
               <Pressable
@@ -112,7 +140,11 @@ export default function OrgLayout() {
                 onPress={() => setOpen(false)}
                 className="min-h-[44px] min-w-[44px] items-center justify-center rounded-control active:bg-sidebar-accent"
               >
-                <Icon icon={icons.close} size={20} color={c.sidebarForeground} />
+                <Icon
+                  icon={icons.close}
+                  size={20}
+                  color={c.sidebarForeground}
+                />
               </Pressable>
             </View>
 
@@ -126,25 +158,38 @@ export default function OrgLayout() {
               <Icon icon={icons.building} size={18} color={c.primary} />
               <View className="flex-1">
                 <Text className="font-body-semibold text-[15px] leading-[20px] text-sidebar-foreground">
-                  {organization?.name ?? (meQuery.isLoading ? "…" : t("Organization"))}
+                  {organization?.name ??
+                    (meQuery.isLoading ? "…" : t("Organization"))}
                 </Text>
-                {role ? <Text className="font-mono text-[11px] leading-[16px] text-sidebar-foreground/70">{role}</Text> : null}
+                {role ? (
+                  <Text className="font-mono text-[11px] leading-[16px] text-sidebar-foreground/70">
+                    {role}
+                  </Text>
+                ) : null}
               </View>
-              <Icon icon={icons.chevronDown} size={16} color={c.sidebarForeground} />
+              <Icon
+                icon={icons.chevronDown}
+                size={16}
+                color={c.sidebarForeground}
+              />
             </Pressable>
             {orgsOpen
               ? (me?.memberships ?? []).map((entry) => (
                   <Pressable
                     key={entry.organization.id}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: entry.organization.id === orgId }}
+                    accessibilityState={{
+                      selected: entry.organization.id === orgId,
+                    }}
                     onPress={() => {
                       session.setOrgId(entry.organization.id);
                       setOrgsOpen(false);
                     }}
                     className="min-h-[44px] flex-row items-center gap-item rounded-control px-[12px] active:bg-sidebar-accent"
                   >
-                    <Text className="flex-1 font-body text-[14px] leading-[20px] text-sidebar-foreground">{entry.organization.name}</Text>
+                    <Text className="flex-1 font-body text-[14px] leading-[20px] text-sidebar-foreground">
+                      {entry.organization.name}
+                    </Text>
                     <RoleBadge role={entry.role} />
                   </Pressable>
                 ))
@@ -154,7 +199,11 @@ export default function OrgLayout() {
           <FlatList
             data={items}
             keyExtractor={(item) => item.segment}
-            contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 12, gap: 2 }}
+            contentContainerStyle={{
+              paddingHorizontal: 12,
+              paddingBottom: 12,
+              gap: 2,
+            }}
             renderItem={({ item }) => {
               const active = current === item.segment;
               return (
@@ -168,7 +217,11 @@ export default function OrgLayout() {
                     active ? "bg-sidebar-accent" : "active:bg-sidebar-accent",
                   )}
                 >
-                  <Icon icon={item.icon} size={18} color={active ? c.primary : c.sidebarForeground} />
+                  <Icon
+                    icon={item.icon}
+                    size={18}
+                    color={active ? c.primary : c.sidebarForeground}
+                  />
                   <Text
                     className={cn(
                       "flex-1 text-[15px] leading-[20px] text-sidebar-foreground",
@@ -182,7 +235,10 @@ export default function OrgLayout() {
             }}
           />
 
-          <View className="gap-stack border-t-hairline border-sidebar-accent px-inset pt-item" style={{ paddingBottom: insets.bottom + 12 }}>
+          <View
+            className="gap-stack border-t-hairline border-sidebar-accent px-inset pt-item"
+            style={{ paddingBottom: insets.bottom + 12 }}
+          >
             <Pressable
               accessibilityRole="link"
               accessibilityLabel={t("Profile & photo")}
@@ -207,8 +263,12 @@ export default function OrgLayout() {
                 </View>
               )}
               <View className="flex-1">
-                <Text className="font-body-semibold text-[14px] leading-[20px] text-sidebar-foreground">{me?.name ?? t("Account")}</Text>
-                <Text className="font-body text-[12px] leading-[16px] text-sidebar-foreground/70">{me?.email ?? ""}</Text>
+                <Text className="font-body-semibold text-[14px] leading-[20px] text-sidebar-foreground">
+                  {me?.name ?? t("Account")}
+                </Text>
+                <Text className="font-body text-[12px] leading-[16px] text-sidebar-foreground/70">
+                  {me?.email ?? ""}
+                </Text>
               </View>
             </Pressable>
             <View className="flex-row items-center justify-between">
@@ -219,8 +279,14 @@ export default function OrgLayout() {
                 onPress={signOut}
                 className="min-h-[44px] flex-row items-center gap-stack rounded-control px-[12px] active:bg-sidebar-accent"
               >
-                <Icon icon={icons.logout} size={18} color={c.sidebarForeground} />
-                <Text className="font-body-medium text-[14px] leading-[20px] text-sidebar-foreground">{t("Sign out")}</Text>
+                <Icon
+                  icon={icons.logout}
+                  size={18}
+                  color={c.sidebarForeground}
+                />
+                <Text className="font-body-medium text-[14px] leading-[20px] text-sidebar-foreground">
+                  {t("Sign out")}
+                </Text>
               </Pressable>
             </View>
           </View>

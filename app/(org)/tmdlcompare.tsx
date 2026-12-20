@@ -8,19 +8,19 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-  Banner,
-  Body,
-  Btn,
-  Card,
-  Chips,
-  EmptyState,
-  ErrorBox,
-  Field,
-  icons,
-  KeyValue,
-  Screen,
-  Sheet,
-  StatusBadge,
+    Banner,
+    Body,
+    Btn,
+    Card,
+    Chips,
+    EmptyState,
+    ErrorBox,
+    Field,
+    icons,
+    KeyValue,
+    Screen,
+    Sheet,
+    StatusBadge,
 } from "@/features/ui";
 import { type GlossaryTerm } from "@/lib/api";
 import { asList, errorMessage, http } from "@/lib/http";

@@ -1,7 +1,7 @@
 // AI: which model providers the organization uses, their keys and a prompt to try them.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useTranslation } from 'react-i18next';
 import { View } from "react-native";
 
 import { Toggle } from "@/components/native";

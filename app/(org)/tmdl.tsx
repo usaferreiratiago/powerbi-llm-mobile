@@ -4,32 +4,32 @@ import * as DocumentPicker from "expo-document-picker";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    Pressable,
+    ScrollView,
+    Text,
+    View,
 } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-  Banner,
-  Body,
-  Btn,
-  Card,
-  confirm,
-  EmptyState,
-  ErrorBox,
-  Field,
-  formatDate,
-  icons,
-  KeyValue,
-  Screen,
-  SkeletonRows,
-  StatusBadge,
+    Banner,
+    Body,
+    Btn,
+    Card,
+    confirm,
+    EmptyState,
+    ErrorBox,
+    Field,
+    formatDate,
+    icons,
+    KeyValue,
+    Screen,
+    SkeletonRows,
+    StatusBadge,
 } from "@/features/ui";
 import { qk, type GlossaryTerm } from "@/lib/api";
 import { asList, enc, errorMessage, http } from "@/lib/http";
