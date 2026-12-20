@@ -394,5 +394,17 @@
   "Recommended DAX": "DAX recommandé",
   "Use improved DAX": "Utiliser le DAX optimisé",
   "DAX Comparison — {{name}} (+{{gain}}%)": "Comparaison DAX — {{name}} (+{{gain}} %)",
-  "Close": "Fermer"
+  "Close": "Fermer",
+  "Member added": "Membre ajouté",
+  "Updated role for {{label}} to {{role}}.": "Rôle de {{label}} mis à jour : {{role}}.",
+  "Member": "Membre",
+  "Member removed": "Membre supprimé",
+  "Remove member": "Supprimer le membre",
+  "Members": "Membres",
+  "People with access to this organization and their roles.": "Personnes ayant accès à cette organisation et leurs rôles.",
+  "Add member": "Ajouter un membre",
+  "Change role": "Modifier le rôle",
+  "No members": "Aucun membre",
+  "Invite teammates to govern models together.": "Invitez vos collègues à gérer les modèles ensemble.",
+  "Role": "Rôle"
 }
