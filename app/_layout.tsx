@@ -21,7 +21,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import "../global.css";
 
-import { initializeI18n } from "@/src/i18n";
+import i18n, { initializeI18n } from "@/src/i18n";
 import { LovablePreviewErrorReporter } from "../components/lovable-preview-error-reporter";
 import {
   isEmbeddedWeb,
@@ -101,8 +101,29 @@ export default function RootLayout() {
   const [languageReady, setLanguageReady] = useState(false);
 
   useEffect(() => {
+    let mounted = true;
+
     void session.load();
-    void initializeI18n().finally(() => setLanguageReady(true));
+
+    initializeI18n()
+      .then(() => {
+        console.log("🌐 Language initialized:", i18n.language);
+
+        if (mounted) {
+          setLanguageReady(true);
+        }
+      })
+      .catch((error) => {
+        console.error("❌ i18n initialization failed:", error);
+
+        if (mounted) {
+          setLanguageReady(true);
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
   useLayoutEffect(() => {
