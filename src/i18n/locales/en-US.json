@@ -158,5 +158,22 @@
   "Max context documents": "Max context documents",
   "Documents": "Documents",
   "{{count}} selected": "{{count}} selected",
-  "All matching documents are used.": "All matching documents are used."
+  "All matching documents are used.": "All matching documents are used.",
+  "Company profile saved": "Company profile saved",
+  "Choose an image smaller than 1 MB.": "Choose an image smaller than 1 MB.",
+  "That image could not be opened.": "That image could not be opened.",
+  "Company": "Company",
+  "Profile details shown across your workspace.": "Profile details shown across your workspace.",
+  "Only admins and owners can edit the company profile.": "Only admins and owners can edit the company profile.",
+  "Logo": "Logo",
+  "Company logo": "Company logo",
+  "Choose image": "Choose image",
+  "Logo URL": "Logo URL",
+  "Profile": "Profile",
+  "Name": "Name",
+  "Legal name": "Legal name",
+  "Website": "Website",
+  "Industry": "Industry",
+  "Tax ID": "Tax ID",
+  "Description": "Description"
 }

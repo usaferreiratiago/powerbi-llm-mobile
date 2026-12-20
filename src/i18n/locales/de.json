@@ -126,5 +126,22 @@
   "Max context documents": "Maximale Anzahl an Kontextdokumenten",
   "Documents": "Dokumente",
   "{{count}} selected": "{{count}} ausgewählt",
-  "All matching documents are used.": "Alle passenden Dokumente werden verwendet."
+  "All matching documents are used.": "Alle passenden Dokumente werden verwendet.",
+  "Company profile saved": "Firmenprofil gespeichert",
+  "Choose an image smaller than 1 MB.": "Wählen Sie ein Bild aus, das kleiner als 1 MB ist.",
+  "That image could not be opened.": "Dieses Bild konnte nicht geöffnet werden.",
+  "Company": "Unternehmen",
+  "Profile details shown across your workspace.": "Profildetails, die in Ihrem gesamten Arbeitsbereich angezeigt werden.",
+  "Only admins and owners can edit the company profile.": "Nur Administratoren und Eigentümer können das Unternehmensprofil bearbeiten.",
+  "Logo": "Logo",
+  "Company logo": "Unternehmenslogo",
+  "Choose image": "Bild auswählen",
+  "Logo URL": "Logo-URL",
+  "Profile": "Profil",
+  "Name": "Name",
+  "Legal name": "Rechtlicher Name",
+  "Website": "Website",
+  "Industry": "Branche",
+  "Tax ID": "Steueridentifikationsnummer",
+  "Description": "Beschreibung"
 }
