@@ -1,5 +1,5 @@
 // HTTP client for the AI Governance Platform (NestJS) API.
-import i18n from "@/i18n";
+import i18n from "@/src/i18n";
 
 import { session } from "./session";
 
