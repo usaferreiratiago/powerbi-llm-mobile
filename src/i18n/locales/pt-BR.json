@@ -477,5 +477,19 @@
   "Generated Authorization URL": "URL de autorização gerada",
   "Copy": "Copiar",
   "Copied": "Copiado",
-  "Latest Okta Callback Result": "Resultado mais recente do retorno do Okta"
+  "Latest Okta Callback Result": "Resultado mais recente do retorno do Okta",
+  "Draft": "Rascunho",
+  "Being defined": "Em definição",
+  "Descriptions and synonyms added": "Descrições e sinônimos adicionados",
+  "Trusted by the LLM": "Validado para uso pelo LLM",
+  "Archived": "Arquivado",
+  "No longer in use": "Não está mais em uso",
+  "Overview": "Visão geral",
+  "Governance health at a glance.": "Visão geral da saúde da governança.",
+  "Approved models": "Modelos aprovados",
+  "Recent models": "Modelos recentes",
+  "No models yet": "Nenhum modelo ainda",
+  "Register your first Power BI semantic model to start curating measures.": "Cadastre seu primeiro modelo semântico do Power BI para começar a organizar e governar medidas.",
+  "updated": "atualizado",
+  "Pipeline": "Fluxo de trabalho"
 }
