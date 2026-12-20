@@ -53,6 +53,10 @@ const LANGUAGE_META: Record<string, Omit<LanguageOption, "code">> = {
 
 const supported = Object.keys(resources) as SupportedLanguage[];
 
+const DEFAULT_LANGUAGE: SupportedLanguage = supported.includes("en-US")
+  ? "en-US"
+  : supported[0];
+
 export const LANGUAGE_OPTIONS: LanguageOption[] = supported.map((code) => ({
   code,
   shortLabel: LANGUAGE_META[code]?.shortLabel ?? code.toUpperCase(),
@@ -65,14 +69,20 @@ export function normalizeLanguageCode(
 ): SupportedLanguage {
   const normalized = (value ?? "").replace("_", "-").toLowerCase();
 
-  if (normalized.startsWith("pt")) return "pt-BR";
-  if (normalized.startsWith("en")) return "en-US";
-  if (normalized.startsWith("es")) return "es";
-  if (normalized.startsWith("fr")) return "fr";
-  if (normalized.startsWith("de")) return "de";
-  if (normalized.startsWith("it")) return "it";
+  let candidate: string = DEFAULT_LANGUAGE;
 
-  return "en-US";
+  if (normalized.startsWith("pt")) candidate = "pt-BR";
+  else if (normalized.startsWith("en")) candidate = "en-US";
+  else if (normalized.startsWith("es")) candidate = "es";
+  else if (normalized.startsWith("fr")) candidate = "fr";
+  else if (normalized.startsWith("de")) candidate = "de";
+  else if (normalized.startsWith("it")) candidate = "it";
+
+  if (supported.includes(candidate as SupportedLanguage)) {
+    return candidate as SupportedLanguage;
+  }
+
+  return DEFAULT_LANGUAGE;
 }
 
 let initializationPromise: Promise<void> | null = null;
@@ -83,40 +93,50 @@ export function initializeI18n(): Promise<void> {
   }
 
   initializationPromise = (async () => {
-    const deviceLocale = getLocales()[0]?.languageTag;
-
-    let initialLanguage = normalizeLanguageCode(deviceLocale);
+    let initialLanguage = DEFAULT_LANGUAGE;
 
     try {
+      const deviceLocale = getLocales()[0]?.languageTag;
+
+      initialLanguage = normalizeLanguageCode(deviceLocale);
+
       const storedLanguage = await AsyncStorage.getItem(LANGUAGE_KEY);
 
       if (storedLanguage) {
         initialLanguage = normalizeLanguageCode(storedLanguage);
       }
     } catch (error) {
-      console.warn("Unable to load saved language:", error);
+      console.warn("Unable to load language preference:", error);
     }
 
     if (!i18n.isInitialized) {
       await i18n.use(initReactI18next).init({
         resources,
         lng: initialLanguage,
-        fallbackLng: "en-US",
+        fallbackLng: DEFAULT_LANGUAGE,
         supportedLngs: supported,
         load: "currentOnly",
         defaultNS: "translation",
+        ns: ["translation"],
         interpolation: {
           escapeValue: false,
         },
         returnNull: false,
         react: {
           useSuspense: false,
+          bindI18n: "languageChanged",
+          bindI18nStore: "added removed",
         },
       });
     } else {
       await i18n.changeLanguage(initialLanguage);
     }
-  })();
+
+    console.log("i18n initialized:", i18n.language);
+  })().catch((error) => {
+    initializationPromise = null;
+    throw error;
+  });
 
   return initializationPromise;
 }
@@ -128,9 +148,31 @@ export async function setAppLanguage(
 
   await initializeI18n();
 
+  if (!supported.includes(target)) {
+    throw new Error(`Unsupported language: ${target}`);
+  }
+
+  // Change the language globally.
   await i18n.changeLanguage(target);
 
+  // Persist the selected language.
   await AsyncStorage.setItem(LANGUAGE_KEY, target);
+
+  console.log("Application language changed:", i18n.language);
+}
+
+export async function getSavedLanguage(): Promise<SupportedLanguage> {
+  try {
+    const savedLanguage = await AsyncStorage.getItem(LANGUAGE_KEY);
+
+    if (savedLanguage) {
+      return normalizeLanguageCode(savedLanguage);
+    }
+  } catch (error) {
+    console.warn("Unable to retrieve saved language:", error);
+  }
+
+  return DEFAULT_LANGUAGE;
 }
 
 export default i18n;

@@ -1,13 +1,13 @@
-import de from './locales/de.json';
-import enUS from './locales/en-US.json';
-import es from './locales/es.json';
-import fr from './locales/fr.json';
-import it from './locales/it.json';
-import ptBR from './locales/pt-BR.json';
+import de from "./locales/de.json";
+import enUS from "./locales/en-US.json";
+import es from "./locales/es.json";
+import fr from "./locales/fr.json";
+import it from "./locales/it.json";
+import ptBR from "./locales/pt-BR.json";
 
 export const resources = {
-  'en-US': { translation: enUS },
-  'pt-BR': { translation: ptBR },
+  "en-US": { translation: enUS },
+  "pt-BR": { translation: ptBR },
   es: { translation: es },
   fr: { translation: fr },
   de: { translation: de },
@@ -15,16 +15,6 @@ export const resources = {
 } as const;
 
 export type SupportedLanguage = keyof typeof resources;
-
-export const languageOptions: {
-  code: SupportedLanguage;
-  label: string;
-  nativeName: string;
-}[] = [
-  { code: 'en-US', label: 'EN (US)', nativeName: 'English (United States)' },
-  { code: 'pt-BR', label: 'PT (BR)', nativeName: 'Português (Brasil)' },
-  { code: 'es', label: 'ES', nativeName: 'Español' },
-  { code: 'fr', label: 'FR', nativeName: 'Français' },
-  { code: 'de', label: 'DE', nativeName: 'Deutsch' },
-  { code: 'it', label: 'IT', nativeName: 'Italiano' },
-];
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}
