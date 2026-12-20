@@ -68,7 +68,7 @@ export function LanguageButton({ onDark = false }: { onDark?: boolean }) {
         );
 
         toast.show({
-          message: `${t("Language set to")} ${
+          message: `${t("Language Set to")} ${
             selectedLanguage?.nativeLabel ?? code.toUpperCase()
           }`,
         });
