@@ -5,9 +5,9 @@ import { Pressable, Text } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import i18n, {
-  changeLanguageAndPersist,
-  LANGUAGE_OPTIONS,
-  normalizeLanguageCode,
+    changeLanguageAndPersist,
+    LANGUAGE_OPTIONS,
+    normalizeLanguageCode,
 } from "@/i18n";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";

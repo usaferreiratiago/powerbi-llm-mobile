@@ -1,13 +1,13 @@
 // Gesture handler must load before navigation modules (Expo Router requirement).
 import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
 } from "@expo-google-fonts/inter";
 import { JetBrainsMono_400Regular } from "@expo-google-fonts/jetbrains-mono";
 import {
-  SpaceGrotesk_600SemiBold,
-  SpaceGrotesk_700Bold,
+    SpaceGrotesk_600SemiBold,
+    SpaceGrotesk_700Bold,
 } from "@expo-google-fonts/space-grotesk";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Constants from "expo-constants";
@@ -23,8 +23,8 @@ import "../global.css";
 
 import { LovablePreviewErrorReporter } from "../components/lovable-preview-error-reporter";
 import {
-  isEmbeddedWeb,
-  LovablePreviewSafeArea,
+    isEmbeddedWeb,
+    LovablePreviewSafeArea,
 } from "../components/lovable-preview-safe-area";
 import { LovablePreviewTextSelection } from "../components/lovable-preview-text-selection";
 import { LovableSimulatorGuard } from "../components/lovable-simulator-guard";
