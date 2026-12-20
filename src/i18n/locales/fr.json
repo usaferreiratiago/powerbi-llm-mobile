@@ -96,5 +96,20 @@
   "Leave blank to keep the saved secret.": "Laissez ce champ vide pour conserver le secret enregistré.",
   "Scopes": "Autorisations (scopes)",
   "Comma-separated": "Séparés par des virgules",
-  "Secrets are sent to your server and never stored on this phone.": "Les secrets sont envoyés à votre serveur et ne sont jamais stockés sur ce téléphone."
+  "Secrets are sent to your server and never stored on this phone.": "Les secrets sont envoyés à votre serveur et ne sont jamais stockés sur ce téléphone.",
+  "Entity": "Entité",
+  "Entity ID": "ID de l’entité",
+  "Actor": "Auteur",
+  "No audit entries": "Aucune entrée dans le journal d’audit",
+  "Changes will appear here as your team works.": "Les modifications apparaîtront ici au fur et à mesure du travail de votre équipe.",
+  "Previous": "Précédent",
+  "Page": "Page",
+  "Next": "Suivant",
+  "entries": "entrées",
+  "Apply filters": "Appliquer les filtres",
+  "Clear": "Effacer",
+  "Action": "Action",
+  "Actor ID": "ID de l’auteur",
+  "From": "Du",
+  "To": "Au"
 }
