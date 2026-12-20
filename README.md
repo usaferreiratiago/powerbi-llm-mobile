@@ -33,6 +33,7 @@ Use `a` for Android emulator or `i` for iOS simulator. For a physical device, se
 The app starts in **demo mode** (`EXPO_PUBLIC_USE_MOCK_DATA=true`) so all primary screens can be explored without a backend. Demo data is clearly isolated in `src/services/mock-data.ts`.
 
 To connect the NestJS backend:
+
 1. Set `EXPO_PUBLIC_USE_MOCK_DATA=false`.
 2. Set `EXPO_PUBLIC_API_URL` to the reachable backend URL.
 3. Review `src/config/api-contract.ts` and map each operation to the exact routes and DTOs exposed by the current `powerbi-llm` backend.
