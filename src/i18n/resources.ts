@@ -3,6 +3,7 @@ import enUS from "./locales/en-US.json";
 import es from "./locales/es.json";
 import fr from "./locales/fr.json";
 import it from "./locales/it.json";
+import pl from "./locales/pl.json";
 import ptBR from "./locales/pt-BR.json";
 
 export const resources = {
@@ -12,6 +13,7 @@ export const resources = {
   fr: { translation: fr },
   de: { translation: de },
   it: { translation: it },
+  pl: { translation: pl },
 } as const;
 
 export type SupportedLanguage = keyof typeof resources;
