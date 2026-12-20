@@ -408,5 +408,12 @@
   "Change role": "Rolle ändern",
   "No members": "Keine Mitglieder",
   "Invite teammates to govern models together.": "Laden Sie Teammitglieder ein, um gemeinsam Modelle zu verwalten.",
-  "Role": "Rolle"
+  "Role": "Rolle",
+  "No description": "Keine Beschreibung",
+  "Updated": "Aktualisiert",
+  "Open model": "Modell öffnen",
+  "of": "von",
+  "New semantic model": "Neues semantisches Modell",
+  "Unable to create model.": "Das Modell konnte nicht erstellt werden.",
+  "Source": "Quelle"
 }

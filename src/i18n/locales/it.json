@@ -407,5 +407,18 @@
   "Change role": "Modifica ruolo",
   "No members": "Nessun membro",
   "Invite teammates to govern models together.": "Invita i colleghi a gestire insieme i modelli.",
-  "Role": "Ruolo"
+  "Role": "Ruolo",
+  "Model created": "Modello creato",
+  "Power BI and warehouse models whose measures you govern.": "Modelli Power BI e di data warehouse di cui gestisci le misure.",
+  "New model": "Nuovo modello",
+  "Power BI": "Power BI",
+  "BigQuery": "BigQuery",
+  "Other": "Altro",
+  "No description": "Nessuna descrizione",
+  "Updated": "Aggiornato",
+  "Open model": "Apri modello",
+  "of": "di",
+  "New semantic model": "Nuovo modello semantico",
+  "Unable to create model.": "Impossibile creare il modello.",
+  "Source": "Origine"
 }

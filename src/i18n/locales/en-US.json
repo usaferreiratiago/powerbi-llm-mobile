@@ -407,5 +407,18 @@
   "Change role": "Change role",
   "No members": "No members",
   "Invite teammates to govern models together.": "Invite teammates to govern models together.",
-  "Role": "Role"
+  "Role": "Role",
+  "Model created": "Model created",
+  "Power BI and warehouse models whose measures you govern.": "Power BI and warehouse models whose measures you govern.",
+  "New model": "New model",
+  "Power BI": "Power BI",
+  "BigQuery": "BigQuery",
+  "Other": "Other",
+  "No description": "No description",
+  "Updated": "Updated",
+  "Open model": "Open model",
+  "of": "of",
+  "New semantic model": "New semantic model",
+  "Unable to create model.": "Unable to create model.",
+  "Source": "Source"
 }

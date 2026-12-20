@@ -243,7 +243,6 @@
   "Config source": "Origem da configuração",
   "Query tool": "Ferramenta de consulta",
   "Schema tool": "Ferramenta de esquema",
-  "Semantic models": "Modelos semânticos",
   "Service principal": "Entidade de serviço",
   "Requires delegated user token": "Requer token de usuário delegado",
   "Sent with every MCP request from this screen.": "Enviado com cada solicitação MCP desta tela.",
@@ -408,5 +407,19 @@
   "Change role": "Alterar função",
   "No members": "Nenhum membro",
   "Invite teammates to govern models together.": "Convide colegas para gerenciar modelos em conjunto.",
-  "Role": "Função"
+  "Role": "Função",
+  "Model created": "Modelo criado",
+  "Semantic models": "Modelos semânticos",
+  "Power BI and warehouse models whose measures you govern.": "Modelos do Power BI e de data warehouses cujas medidas você gerencia.",
+  "New model": "Novo modelo",
+  "Power BI": "Power BI",
+  "BigQuery": "BigQuery",
+  "Other": "Outro",
+  "No description": "Sem descrição",
+  "Updated": "Atualizado",
+  "Open model": "Abrir modelo",
+  "of": "de",
+  "New semantic model": "Novo modelo semântico",
+  "Unable to create model.": "Não foi possível criar o modelo.",
+  "Source": "Origem"
 }
