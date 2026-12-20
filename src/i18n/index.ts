@@ -49,6 +49,11 @@ const LANGUAGE_META: Record<string, Omit<LanguageOption, "code">> = {
     label: "Italian",
     nativeLabel: "Italiano",
   },
+  pl: {
+    shortLabel: "PL",
+    label: "Polish",
+    nativeLabel: "Polski",
+  },
 };
 
 const supported = Object.keys(resources) as SupportedLanguage[];
