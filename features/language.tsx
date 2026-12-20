@@ -55,6 +55,10 @@ export function LanguageButton({ onDark = false }: { onDark?: boolean }) {
       try {
         // Update the application language and persist the preference.
         await setAppLanguage(code);
+        console.log("Selected language:", code);
+        console.log("Current i18n language:", i18n.language);
+        console.log("Resolved language:", i18n.resolvedLanguage);
+        console.log("Translation test:", i18n.t("Language"));
 
         // Close the selector only after a successful language change.
         setOpen(false);
