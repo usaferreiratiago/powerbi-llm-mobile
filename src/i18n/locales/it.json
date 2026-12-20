@@ -11,6 +11,8 @@
   "Multi-tenant, role-based, fully audited": "Multi-tenant, basato sui ruoli, completamente sottoposto ad audit",
   "Sign in": "Accedi",
   "Sign out": "Disconnessione",
+  "Language":"Lingua",
+  "Language Set to":"Imposta lingua su",
   "Create workspace": "Crea area di lavoro",
   "Welcome": "Benvenuto",
   "Start a workspace": "Avvia un'area di lavoro",
