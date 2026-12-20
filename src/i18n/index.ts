@@ -82,6 +82,7 @@ export function normalizeLanguageCode(
   else if (normalized.startsWith("fr")) candidate = "fr";
   else if (normalized.startsWith("de")) candidate = "de";
   else if (normalized.startsWith("it")) candidate = "it";
+  else if (normalized.startsWith("pl")) candidate = "pl";
 
   if (supported.includes(candidate as SupportedLanguage)) {
     return candidate as SupportedLanguage;
