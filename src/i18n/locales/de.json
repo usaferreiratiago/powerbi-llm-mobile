@@ -232,5 +232,22 @@
   "Last response": "Letzte Antwort",
   "Fabric settings": "Fabric-Einstellungen",
   "Saved": "Gespeichert",
-  "Leave blank to keep the saved secret.": "Leer lassen, um das gespeicherte Geheimnis beizubehalten."
+  "Leave blank to keep the saved secret.": "Leer lassen, um das gespeicherte Geheimnis beizubehalten.",
+  "Term updated": "Begriff aktualisiert",
+  "Term added": "Begriff hinzugefügt",
+  "Term deleted": "Begriff gelöscht",
+  "Delete": "Löschen",
+  "Glossary": "Glossar",
+  "Business vocabulary the LLM uses to interpret questions.": "Geschäftsvokabular, das das LLM zur Interpretation von Fragen verwendet.",
+  "Add term": "Begriff hinzufügen",
+  "Edit": "Bearbeiten",
+  "No glossary terms": "Keine Glossarbegriffe vorhanden",
+  "Define the business terms your teams use so answers stay consistent.": "Definieren Sie die Geschäftsbegriffe, die Ihre Teams verwenden, damit die Antworten konsistent bleiben.",
+  "Search": "Suchen",
+  "Search terms, definitions or synonyms": "Begriffe, Definitionen oder Synonyme suchen",
+  "Edit term": "Begriff bearbeiten",
+  "Create": "Erstellen",
+  "Term": "Begriff",
+  "Definition": "Definition",
+  "Comma-separated": "Durch Kommas getrennt"
 }

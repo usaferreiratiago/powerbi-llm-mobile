@@ -263,5 +263,19 @@
   "Send request": "Enviar solicitação",
   "Last response": "Última resposta",
   "Fabric settings": "Configurações do Fabric",
-  "Saved": "Salvo"
+  "Saved": "Salvo",
+  "Term updated": "Term atualizado",
+  "Term added": "Term adicionado",
+  "Term deleted": "Term excluído",
+  "Glossary": "Glossário",
+  "Business vocabulary the LLM uses to interpret questions.": "Vocabulário de negócios que o LLM utiliza para interpretar perguntas.",
+  "Add term": "Adicionar termo",
+  "No glossary terms": "Nenhum termo no glossário",
+  "Define the business terms your teams use so answers stay consistent.": "Defina os termos de negócio utilizados pelas suas equipes para manter a consistência das respostas.",
+  "Search": "Pesquisar",
+  "Search terms, definitions or synonyms": "Pesquisar termos, definições ou sinônimos",
+  "Edit term": "Editar termo",
+  "Create": "Criar",
+  "Term": "Termo",
+  "Definition": "Definição"
 }

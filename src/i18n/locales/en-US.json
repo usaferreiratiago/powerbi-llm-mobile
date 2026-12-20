@@ -262,5 +262,19 @@
   "Send request": "Send request",
   "Last response": "Last response",
   "Fabric settings": "Fabric settings",
-  "Saved": "Saved"
+  "Saved": "Saved",
+  "Term updated": "Term updated",
+  "Term added": "Term added",
+  "Term deleted": "Term deleted",
+  "Glossary": "Glossary",
+  "Business vocabulary the LLM uses to interpret questions.": "Business vocabulary the LLM uses to interpret questions.",
+  "Add term": "Add term",
+  "No glossary terms": "No glossary terms",
+  "Define the business terms your teams use so answers stay consistent.": "Define the business terms your teams use so answers stay consistent.",
+  "Search": "Search",
+  "Search terms, definitions or synonyms": "Search terms, definitions or synonyms",
+  "Edit term": "Edit term",
+  "Create": "Create",
+  "Term": "Term",
+  "Definition": "Definition"
 }
