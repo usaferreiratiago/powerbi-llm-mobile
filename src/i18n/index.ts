@@ -12,6 +12,7 @@ const LANGUAGE_KEY = "ledger.language";
 export type { SupportedLanguage };
 
 export interface LanguageOption {
+  [x: string]: ReactNode;
   code: SupportedLanguage;
   shortLabel: string;
   label: string;

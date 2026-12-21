@@ -1,6 +1,10 @@
 import { Screen } from "@/components/Screen";
 import { Card, Heading } from "@/components/UI";
-import { languageOptions, setAppLanguage } from "@/src/i18n/language";
+import {
+  LANGUAGE_OPTIONS,
+  setAppLanguage,
+  type SupportedLanguage,
+} from "@/src/i18n/language";
 import { colors } from "@/src/theme/colors";
 import { useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
@@ -10,7 +14,7 @@ export default function LanguageScreen() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const selected = i18n.language;
-  const choose = async (code: (typeof languageOptions)[number]["code"]) => {
+  const choose = async (code: (typeof LANGUAGE_OPTIONS)[number]["code"]) => {
     await setAppLanguage(code);
     router.back();
   };
@@ -21,7 +25,7 @@ export default function LanguageScreen() {
         subtitle="Choose the language used throughout Ledger."
       />
       <Card>
-        {languageOptions.map((language) => (
+        {LANGUAGE_OPTIONS.map((language) => (
           <Pressable
             key={language.code}
             onPress={() => void choose(language.code)}
