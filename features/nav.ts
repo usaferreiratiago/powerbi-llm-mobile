@@ -100,7 +100,7 @@ export const NAV_ITEMS: NavItem[] = [
     label: "Semantic models",
     icon: icons.database,
   },
-  { href: "/(org)/tmdl", segment: "tmdl", label: "TMDL", icon: icons.doc },
+  { href: "/(org)/tmdl", segment: "tmdl", label: "TMDL", icon: icons.compare },
   {
     href: "/(org)/tmdlcompare",
     segment: "tmdlcompare",
