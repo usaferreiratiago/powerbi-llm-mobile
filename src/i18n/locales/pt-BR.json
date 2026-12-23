@@ -801,6 +801,7 @@
     "owner": "Proprietário",
     "admin": "Administrador",
     "editor": "Editor",
-    "viewer": "Visualizador"
+    "viewer": "Visualizador",
+    "OWNER": "Proprietário"
   }
 }
