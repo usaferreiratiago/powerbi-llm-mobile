@@ -25,6 +25,13 @@ import { useThemeColors } from "@/lib/theme";
 import { useOrg } from "@/lib/use-org";
 import { cn } from "@/lib/utils";
 
+const ROLE_LABEL_KEYS: Record<string, string> = {
+  OWNER: "roles.owner",
+  ADMIN: "roles.admin",
+  EDITOR: "roles.editor",
+  VIEWER: "roles.viewer",
+};
+
 export default function OrgLayout() {
   const { t } = useTranslation();
   const { token, orgId } = useSession();
@@ -40,6 +47,14 @@ export default function OrgLayout() {
   const [orgsOpen, setOrgsOpen] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
   const drawerWidth = Math.min(320, width - 56);
+
+  const formatRole = (value?: string | null) => {
+    if (!value) return "";
+    const normalized = value.trim().toUpperCase();
+    const key = ROLE_LABEL_KEYS[normalized];
+    if (key) return t(key, { defaultValue: value });
+    return t(`roles.${normalized.toLowerCase()}`, { defaultValue: value });
+  };
 
   useEffect(() => {
     Animated.timing(progress, {
@@ -163,7 +178,7 @@ export default function OrgLayout() {
                 </Text>
                 {role ? (
                   <Text className="font-mono text-[11px] leading-[16px] text-sidebar-foreground/70">
-                    {role}
+                    {formatRole(role)}
                   </Text>
                 ) : null}
               </View>
@@ -294,4 +309,7 @@ export default function OrgLayout() {
       </View>
     </DrawerContext.Provider>
   );
+}
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }
