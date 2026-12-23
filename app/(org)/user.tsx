@@ -38,6 +38,13 @@ const ROLE_RANK: Record<Role, number> = {
   OWNER: 4,
 };
 
+const ROLE_LABEL_KEYS: Record<Role, string> = {
+  OWNER: "roles.owner",
+  ADMIN: "roles.admin",
+  EDITOR: "roles.editor",
+  VIEWER: "roles.viewer",
+};
+
 const LIMITS = {
   name: 120,
   email: 255,
@@ -129,6 +136,9 @@ export default function UserScreen() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const { orgId, canAdmin } = useOrg();
+
+  const roleLabel = (value: Role): string =>
+    t(ROLE_LABEL_KEYS[value], { defaultValue: value });
 
   const usersListQueryKey = useMemo(
     () => ["org-users", orgId] as const,
@@ -539,7 +549,10 @@ export default function UserScreen() {
                   <KeyValue
                     label={t("Organization Role")}
                     value={
-                      <StatusBadge status={roleInOrg} label={t(roleInOrg)} />
+                      <StatusBadge
+                        status={roleInOrg}
+                        label={roleLabel(roleInOrg)}
+                      />
                     }
                   />
                 ) : null}
@@ -740,7 +753,7 @@ export default function UserScreen() {
             label={t("Organization Role")}
             options={ROLES.map((value) => ({
               value,
-              label: t(value),
+              label: roleLabel(value),
             }))}
             value={role}
             onChange={(next) => setRole(next as Role)}
