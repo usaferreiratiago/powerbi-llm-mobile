@@ -8,22 +8,44 @@ export class ApiError extends Error {
     public status: number,
     message: string,
     public body?: unknown,
+    public url?: string,
   ) {
     super(message);
+    this.name = "ApiError";
   }
 }
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+const REQUEST_TIMEOUT_MS = 20_000;
+
 const tr = (key: string, options?: Record<string, unknown>) =>
   i18n.t(key, { defaultValue: key, ...options });
 
+function normalizeBaseUrl(raw: string): string {
+  return raw.trim().replace(/\/+$/, "");
+}
+
 function resolveUrl(path: string): string {
-  const base = session.getApiUrl();
-  if (/^https?:\/\//.test(path)) return path;
-  if (path.startsWith("/api/") || path.startsWith("/health"))
-    return `${base}${path}`;
-  return `${base.replace(/\/+$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+  if (/^https?:\/\//i.test(path)) return path;
+
+  const base = normalizeBaseUrl(session.getApiUrl());
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+
+  // Avoid double `/api/v1` when EXPO_PUBLIC_API_URL already ends with `/api/v1` or `/api`.
+  if (/\/api\/v\d+$/i.test(base) && /^\/api\/v\d+\//i.test(normalizedPath)) {
+    return `${base}${normalizedPath.replace(/^\/api\/v\d+/i, "")}`;
+  }
+  if (/\/api$/i.test(base) && /^\/api\//i.test(normalizedPath)) {
+    return `${base}${normalizedPath.replace(/^\/api/i, "")}`;
+  }
+
+  // Allow explicit root probes like `/health` to hit origin root if base already has `/api/v1`.
+  if (normalizedPath === "/health" && /\/api\/v\d+$/i.test(base)) {
+    return `${base.replace(/\/api\/v\d+$/i, "")}/health`;
+  }
+
+  return `${base}${normalizedPath}`;
 }
 
 function messageFrom(body: unknown, fallback: string): string {
@@ -43,29 +65,48 @@ async function send(
   body?: unknown,
   auth = true,
 ): Promise<Response> {
+  const url = resolveUrl(path);
   const headers: Record<string, string> = { Accept: "application/json" };
   const token = session.getToken();
   if (auth && token) headers.Authorization = `Bearer ${token}`;
+
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
-  if (body !== undefined && !isForm)
+  if (body !== undefined && !isForm) {
     headers["Content-Type"] = "application/json";
+  }
+
+  const controller =
+    typeof AbortController !== "undefined" ? new AbortController() : null;
+  const timeoutId = controller
+    ? setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+    : null;
 
   let response: Response;
   try {
-    response = await fetch(resolveUrl(path), {
+    response = await fetch(url, {
       method,
       headers,
+      ...(controller ? { signal: controller.signal } : {}),
       ...(body !== undefined
         ? { body: isForm ? (body as FormData) : JSON.stringify(body) }
         : {}),
     });
-  } catch {
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    const detail =
+      err instanceof Error && err.message ? ` (${err.message})` : "";
     throw new ApiError(
       0,
-      tr(
-        "Unable to connect to the server. Check your network connection and API URL.",
-      ),
+      isAbort
+        ? tr("Request timed out while connecting to the server.")
+        : tr(
+            "Unable to connect to the server. Check your network connection and API URL.",
+          ) + (typeof __DEV__ !== "undefined" && __DEV__ ? detail : ""),
+      err,
+      url,
     );
+  } finally {
+    if (timeoutId !== null) clearTimeout(timeoutId);
   }
 
   if (response.status === 401 && auth && token) session.clear();
@@ -75,7 +116,12 @@ async function send(
     const fallback =
       response.statusText ||
       tr("Request failed with status {{status}}.", { status: response.status });
-    throw new ApiError(response.status, messageFrom(parsed, fallback), parsed);
+    throw new ApiError(
+      response.status,
+      messageFrom(parsed, fallback),
+      parsed,
+      url,
+    );
   }
   return response;
 }
