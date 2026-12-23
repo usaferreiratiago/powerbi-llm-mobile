@@ -798,9 +798,9 @@
   "In allowed CIDR": "Dentro do CIDR permitido",
   "Zero Trust compliant": "Em conformidade com Zero Trust",
   "roles": {
-    "OWNER": "proprietário",
-    "ADMIN": "administrador",
-    "EDITOR": "editor",
-    "VIEWER": "visualizador"
+    "Owner": "proprietário",
+    "Admin": "administrador",
+    "Editor": "editor",
+    "Viewer": "visualizador"
   }
 }
