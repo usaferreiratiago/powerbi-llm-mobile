@@ -1,4 +1,4 @@
-// HTTP client for the PowerBI-llm (NestJS) API.
+// HTTP client for the AI Governance Platform (NestJS) API.
 import i18n from "@/src/i18n";
 
 import { session } from "./session";
@@ -12,6 +12,7 @@ export class ApiError extends Error {
   ) {
     super(message);
     this.name = "ApiError";
+    Object.setPrototypeOf(this, ApiError.prototype);
   }
 }
 
@@ -32,15 +33,18 @@ function resolveUrl(path: string): string {
   const base = normalizeBaseUrl(session.getApiUrl());
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
 
-  // Avoid double `/api/v1` when EXPO_PUBLIC_API_URL already ends with `/api/v1` or `/api`.
-  if (/\/api\/v\d+$/i.test(base) && /^\/api\/v\d+\//i.test(normalizedPath)) {
+  // Avoid duplicate /api/vN or /api prefixes when EXPO_PUBLIC_API_URL already includes them.
+  if (
+    /\/api\/v\d+$/i.test(base) &&
+    /^\/api\/v\d+(\/|$)/i.test(normalizedPath)
+  ) {
     return `${base}${normalizedPath.replace(/^\/api\/v\d+/i, "")}`;
   }
-  if (/\/api$/i.test(base) && /^\/api\//i.test(normalizedPath)) {
+  if (/\/api$/i.test(base) && /^\/api(\/|$)/i.test(normalizedPath)) {
     return `${base}${normalizedPath.replace(/^\/api/i, "")}`;
   }
 
-  // Allow explicit root probes like `/health` to hit origin root if base already has `/api/v1`.
+  // Probe root /health directly when base ends with /api/vN.
   if (normalizedPath === "/health" && /\/api\/v\d+$/i.test(base)) {
     return `${base.replace(/\/api\/v\d+$/i, "")}/health`;
   }
@@ -51,10 +55,16 @@ function resolveUrl(path: string): string {
 function messageFrom(body: unknown, fallback: string): string {
   if (body && typeof body === "object") {
     const data = body as { message?: string | string[]; error?: string };
-    if (Array.isArray(data.message)) return data.message.join(", ");
-    if (typeof data.message === "string" && data.message.trim())
+    if (Array.isArray(data.message)) {
+      const joined = data.message.filter(Boolean).join(", ");
+      if (joined) return joined;
+    }
+    if (typeof data.message === "string" && data.message.trim()) {
       return data.message;
-    if (typeof data.error === "string" && data.error.trim()) return data.error;
+    }
+    if (typeof data.error === "string" && data.error.trim()) {
+      return data.error;
+    }
   }
   return fallback;
 }
@@ -93,15 +103,17 @@ async function send(
     });
   } catch (err) {
     const isAbort = err instanceof Error && err.name === "AbortError";
+    const isDev = typeof __DEV__ !== "undefined" && __DEV__;
     const detail =
-      err instanceof Error && err.message ? ` (${err.message})` : "";
+      isDev && err instanceof Error && err.message ? ` (${err.message})` : "";
+
     throw new ApiError(
       0,
       isAbort
-        ? tr("Request timed out while connecting to the server.")
+        ? tr("Request timed out while connecting to the server.") + detail
         : tr(
             "Unable to connect to the server. Check your network connection and API URL.",
-          ) + (typeof __DEV__ !== "undefined" && __DEV__ ? detail : ""),
+          ) + detail,
       err,
       url,
     );
@@ -109,13 +121,25 @@ async function send(
     if (timeoutId !== null) clearTimeout(timeoutId);
   }
 
-  if (response.status === 401 && auth && token) session.clear();
+  if (response.status === 401 && auth && token) {
+    session.clear();
+  }
 
   if (!response.ok) {
-    const parsed = await response.json().catch(() => null);
+    const rawBody = await response.text().catch(() => "");
+    let parsed: unknown = null;
+    if (rawBody) {
+      try {
+        parsed = JSON.parse(rawBody);
+      } catch {
+        parsed = rawBody;
+      }
+    }
+
     const fallback =
       response.statusText ||
       tr("Request failed with status {{status}}.", { status: response.status });
+
     throw new ApiError(
       response.status,
       messageFrom(parsed, fallback),
@@ -123,6 +147,7 @@ async function send(
       url,
     );
   }
+
   return response;
 }
 
@@ -179,8 +204,9 @@ export async function httpFirst<T>(
         error instanceof ApiError &&
         error.status === 404 &&
         index < ordered.length - 1
-      )
+      ) {
         continue;
+      }
       throw error;
     }
   }
