@@ -9,26 +9,34 @@ import { Text, View } from "react-native";
 import { useToast } from "@/components/ui/Toast";
 import { MeasureCard, MeasureSheet } from "@/features/measures";
 import {
-    Body,
-    Btn,
-    Card,
-    Chips,
-    CodeBlock,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    icons,
-    pretty,
-    Screen,
-    SectionTitle,
-    SkeletonRows,
-    StatusBadge,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  CodeBlock,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  icons,
+  pretty,
+  Screen,
+  SectionTitle,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
 import { api, qk, type Measure } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
 
 const PAGE_SIZES = ["5", "10", "25"] as const;
+
+const MODEL_STATUS_KEYS: Record<string, { key: string; fallback: string }> = {
+  DRAFT: { key: "pipeline.draft", fallback: "Draft" },
+  ENRICHED: { key: "pipeline.enriched", fallback: "Enriched" },
+  APPROVED: { key: "pipeline.approved", fallback: "Approved" },
+  ARCHIVED: { key: "pipeline.archived", fallback: "Archived" },
+  PENDING: { key: "pipeline.pending", fallback: "Pending review" },
+};
 
 export default function ModelDetailScreen() {
   const { t } = useTranslation();
@@ -44,6 +52,16 @@ export default function ModelDetailScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>("10");
   const [page, setPage] = useState(1);
+
+  const translateStatus = (status?: string | null): string => {
+    if (!status) return "";
+    const normalized = String(status).trim().toUpperCase();
+    const mapped = MODEL_STATUS_KEYS[normalized];
+    if (mapped) {
+      return t(mapped.key, { defaultValue: mapped.fallback });
+    }
+    return t(status, { defaultValue: status });
+  };
 
   const model = useQuery({
     queryKey: qk.model(orgId, modelId),
@@ -225,11 +243,12 @@ export default function ModelDetailScreen() {
               </View>
               <StatusBadge
                 status={model.data.status}
-                label={t(model.data.status)}
+                label={translateStatus(model.data.status)}
               />
             </View>
             <Body>
-              {approvedCount} / {all.length} {t("Approved").toLowerCase()}
+              {approvedCount} / {all.length}{" "}
+              {translateStatus("APPROVED").toLowerCase()}
             </Body>
             {canAdmin ? (
               <View className="flex-row flex-wrap gap-stack">
@@ -320,4 +339,6 @@ export default function ModelDetailScreen() {
     </>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}

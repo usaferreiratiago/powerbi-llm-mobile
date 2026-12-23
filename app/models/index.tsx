@@ -7,19 +7,19 @@ import { Pressable, Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import {
-    Banner,
-    Body,
-    Btn,
-    Chips,
-    EmptyState,
-    ErrorBox,
-    Field,
-    formatDate,
-    icons,
-    Screen,
-    Sheet,
-    SkeletonRows,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Chips,
+  EmptyState,
+  ErrorBox,
+  Field,
+  formatDate,
+  icons,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
 import { api, qk, type SemanticModel, type SourceType } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
@@ -30,6 +30,14 @@ const SOURCES: { value: SourceType; label: string }[] = [
   { value: "BIGQUERY", label: "BigQuery" },
   { value: "OTHER", label: "Other" },
 ];
+
+const MODEL_STATUS_KEYS: Record<string, { key: string; fallback: string }> = {
+  DRAFT: { key: "pipeline.draft", fallback: "Draft" },
+  ENRICHED: { key: "pipeline.enriched", fallback: "Enriched" },
+  APPROVED: { key: "pipeline.approved", fallback: "Approved" },
+  ARCHIVED: { key: "pipeline.archived", fallback: "Archived" },
+  PENDING: { key: "pipeline.pending", fallback: "Pending review" },
+};
 
 export default function ModelsScreen() {
   const { t, i18n } = useTranslation();
@@ -42,6 +50,16 @@ export default function ModelsScreen() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [sourceType, setSourceType] = useState<SourceType>("POWER_BI");
+
+  const translateStatus = (status?: string | null): string => {
+    if (!status) return "";
+    const normalized = String(status).trim().toUpperCase();
+    const mapped = MODEL_STATUS_KEYS[normalized];
+    if (mapped) {
+      return t(mapped.key, { defaultValue: mapped.fallback });
+    }
+    return t(status, { defaultValue: status });
+  };
 
   const models = useQuery({
     queryKey: qk.models(orgId, page),
@@ -112,7 +130,10 @@ export default function ModelsScreen() {
                 <Text className="flex-1 font-body-semibold text-[16px] leading-[22px] text-foreground">
                   {model.name}
                 </Text>
-                <StatusBadge status={model.status} label={t(model.status)} />
+                <StatusBadge
+                  status={model.status}
+                  label={translateStatus(model.status)}
+                />
               </View>
               <Body muted>{model.description || t("No description")}</Body>
               <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
@@ -215,5 +236,6 @@ export default function ModelsScreen() {
     </>
   );
 }
-
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}
