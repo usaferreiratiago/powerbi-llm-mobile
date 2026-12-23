@@ -19,6 +19,7 @@ export class ApiError extends Error {
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 const REQUEST_TIMEOUT_MS = 20_000;
+const API_VERSION_PREFIX = "/api/v1";
 
 const tr = (key: string, options?: Record<string, unknown>) =>
   i18n.t(key, { defaultValue: key, ...options });
@@ -27,29 +28,34 @@ function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, "");
 }
 
+function stripTrailingApiVersion(base: string): string {
+  return base.replace(/\/api(?:\/v\d+)?$/i, "");
+}
+
 function resolveUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
 
   const base = normalizeBaseUrl(session.getApiUrl());
+  const origin = stripTrailingApiVersion(base);
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
 
-  // Avoid duplicate /api/vN or /api prefixes when EXPO_PUBLIC_API_URL already includes them.
-  if (
-    /\/api\/v\d+$/i.test(base) &&
-    /^\/api\/v\d+(\/|$)/i.test(normalizedPath)
-  ) {
-    return `${base}${normalizedPath.replace(/^\/api\/v\d+/i, "")}`;
-  }
-  if (/\/api$/i.test(base) && /^\/api(\/|$)/i.test(normalizedPath)) {
-    return `${base}${normalizedPath.replace(/^\/api/i, "")}`;
+  // Root probes stay at the origin root rather than under /api/v1.
+  if (normalizedPath === "/health") {
+    return `${origin}/health`;
   }
 
-  // Probe root /health directly when base ends with /api/vN.
-  if (normalizedPath === "/health" && /\/api\/v\d+$/i.test(base)) {
-    return `${base.replace(/\/api\/v\d+$/i, "")}/health`;
+  // Already versioned paths use the origin directly to prevent /api/v1/api/v1 duplication.
+  if (/^\/api\/v\d+(\/|$)/i.test(normalizedPath)) {
+    return `${origin}${normalizedPath}`;
   }
 
-  return `${base}${normalizedPath}`;
+  // Unversioned /api paths also anchor to the origin.
+  if (/^\/api(\/|$)/i.test(normalizedPath)) {
+    return `${origin}${normalizedPath}`;
+  }
+
+  // Default: always route API paths through /api/v1 even when EXPO_PUBLIC_API_URL is the root domain.
+  return `${origin}${API_VERSION_PREFIX}${normalizedPath}`;
 }
 
 function messageFrom(body: unknown, fallback: string): string {
