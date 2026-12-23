@@ -802,5 +802,15 @@
     "admin": "Administrator",
     "editor": "Edytor",
     "viewer": "Przeglądający"
+  },
+  "pipeline": {
+    "draft": "Wersja robocza",
+    "draftHint": "W trakcie definiowania",
+    "enriched": "Wzbogacony",
+    "enrichedHint": "Dodano opisy i synonimy",
+    "approved": "Zatwierdzony",
+    "approvedHint": "Zaufany przez model LLM",
+    "archived": "Zarchiwizowany",
+    "archivedHint": "Nie jest już używany"
   }
 }

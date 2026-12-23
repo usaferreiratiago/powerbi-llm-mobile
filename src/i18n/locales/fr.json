@@ -797,5 +797,15 @@
     "admin": "Administrateur",
     "editor": "Éditeur",
     "viewer": "Lecteur"
+  },
+  "pipeline": {
+    "draft": "Brouillon",
+    "draftHint": "En cours de définition",
+    "enriched": "Enrichi",
+    "enrichedHint": "Descriptions et synonymes ajoutés",
+    "approved": "Approuvé",
+    "approvedHint": "Validé par le LLM",
+    "archived": "Archivé",
+    "archivedHint": "N'est plus utilisé"
   }
 }

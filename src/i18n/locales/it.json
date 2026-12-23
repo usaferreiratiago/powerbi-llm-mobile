@@ -801,5 +801,15 @@
     "admin": "Amministratore",
     "editor": "Editor",
     "viewer": "Visualizzatore"
+  },
+  "pipeline": {
+    "draft": "Bozza",
+    "draftHint": "In fase di definizione",
+    "enriched": "Arricchito",
+    "enrichedHint": "Descrizioni e sinonimi aggiunti",
+    "approved": "Approvato",
+    "approvedHint": "Considerato affidabile dal LLM",
+    "archived": "Archiviato",
+    "archivedHint": "Non più in uso"
   }
 }

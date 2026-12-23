@@ -796,5 +796,15 @@
     "admin": "Administrator",
     "editor": "Bearbeiter",
     "viewer": "Betrachter"
+  },
+  "pipeline": {
+    "draft": "Entwurf",
+    "draftHint": "Wird definiert",
+    "enriched": "Angereichert",
+    "enrichedHint": "Beschreibungen und Synonyme wurden hinzugefügt",
+    "approved": "Genehmigt",
+    "approvedHint": "Vom LLM als vertrauenswürdig eingestuft",
+    "archived": "Archiviert",
+    "archivedHint": "Nicht mehr in Verwendung"
   }
 }

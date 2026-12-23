@@ -26,11 +26,38 @@ import { useThemeColors } from "@/lib/theme";
 import { useOrg } from "@/lib/use-org";
 
 const PIPELINE = [
-  { status: "Draft", hint: "Being defined" },
-  { status: "Enriched", hint: "Descriptions and synonyms added" },
-  { status: "Approved", hint: "Trusted by the LLM" },
-  { status: "Archived", hint: "No longer in use" },
+  {
+    status: "Draft",
+    statusKey: "pipeline.draft",
+    hint: "Being defined",
+    hintKey: "pipeline.draftHint",
+  },
+  {
+    status: "Enriched",
+    statusKey: "pipeline.enriched",
+    hint: "Descriptions and synonyms added",
+    hintKey: "pipeline.enrichedHint",
+  },
+  {
+    status: "Approved",
+    statusKey: "pipeline.approved",
+    hint: "Trusted by the LLM",
+    hintKey: "pipeline.approvedHint",
+  },
+  {
+    status: "Archived",
+    statusKey: "pipeline.archived",
+    hint: "No longer in use",
+    hintKey: "pipeline.archivedHint",
+  },
 ] as const;
+
+const STATUS_KEY_MAP: Record<string, { key: string; fallback: string }> = {
+  draft: { key: "pipeline.draft", fallback: "Draft" },
+  enriched: { key: "pipeline.enriched", fallback: "Enriched" },
+  approved: { key: "pipeline.approved", fallback: "Approved" },
+  archived: { key: "pipeline.archived", fallback: "Archived" },
+};
 
 export default function OverviewScreen() {
   const { t, i18n } = useTranslation();
@@ -38,6 +65,16 @@ export default function OverviewScreen() {
   const c = useThemeColors();
   const { orgId, organization } = useOrg();
   const enabled = Boolean(orgId);
+
+  const translateStatus = (status?: string | null): string => {
+    if (!status) return "";
+    const normalized = String(status).trim().toLowerCase();
+    const mapped = STATUS_KEY_MAP[normalized];
+    if (mapped) {
+      return t(mapped.key, { defaultValue: mapped.fallback });
+    }
+    return t(status, { defaultValue: status });
+  };
 
   const models = useQuery({
     queryKey: qk.models(orgId, 1),
@@ -185,7 +222,10 @@ export default function OverviewScreen() {
                   {formatDate(model.updatedAt, i18n.language)}
                 </Text>
               </View>
-              <StatusBadge status={model.status} label={t(model.status)} />
+              <StatusBadge
+                status={model.status}
+                label={translateStatus(model.status)}
+              />
               <Icon
                 icon={icons.chevronRight}
                 size={16}
@@ -202,10 +242,10 @@ export default function OverviewScreen() {
           <View key={stage.status} className="flex-row items-center gap-item">
             <View className="flex-1">
               <Text className="font-body-medium text-[15px] leading-[20px] text-foreground">
-                {t(stage.status)}
+                {t(stage.statusKey, { defaultValue: stage.status })}
               </Text>
               <Body muted className="text-[13px] leading-[18px]">
-                {t(stage.hint)}
+                {t(stage.hintKey, { defaultValue: stage.hint })}
               </Body>
             </View>
             <Text
