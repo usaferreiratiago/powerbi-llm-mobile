@@ -812,5 +812,6 @@
     "approvedHint": "Zaufany przez model LLM",
     "archived": "Zarchiwizowany",
     "archivedHint": "Nie jest już używany"
-  }
+  },
+  "Search by name, email or role": "Szukaj według imienia i nazwiska, adresu e-mail lub roli"
 }

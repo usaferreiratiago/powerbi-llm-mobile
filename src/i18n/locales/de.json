@@ -806,5 +806,6 @@
     "approvedHint": "Vom LLM als vertrauenswürdig eingestuft",
     "archived": "Archiviert",
     "archivedHint": "Nicht mehr in Verwendung"
-  }
+  },
+  "Search by name, email or role": "Nach Name, E-Mail oder Rolle suchen"
 }

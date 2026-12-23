@@ -812,5 +812,6 @@
     "approvedHint": "Validado por el LLM",
     "archived": "Archivado",
     "archivedHint": "Ya no está en uso"
-  }
+  },
+  "Search by name, email or role": "Buscar por nombre, correo electrónico o rol"
 }

@@ -807,5 +807,6 @@
     "approvedHint": "Validé par le LLM",
     "archived": "Archivé",
     "archivedHint": "N'est plus utilisé"
-  }
+  },
+  "Search by name, email or role": "Rechercher par nom, adresse e-mail ou rôle"
 }
