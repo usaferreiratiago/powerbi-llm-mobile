@@ -8,6 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
   FlatList,
@@ -200,6 +201,7 @@ export function Screen<T = unknown>({
   footer,
   onBack,
 }: ScreenProps<T>) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const c = useThemeColors();
   const drawer = useContext(DrawerContext);
@@ -245,7 +247,7 @@ export function Screen<T = unknown>({
         >
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={onBack ? "Back" : "Menu"}
+            accessibilityLabel={onBack ? t("Back") : t("Menu")}
             onPress={onBack ?? drawer.open}
             className="min-h-[44px] min-w-[44px] items-center justify-center rounded-control active:bg-secondary"
           >
@@ -789,6 +791,13 @@ const toneText: Record<Tone, string> = {
   info: "text-foreground",
 };
 
+const ROLE_LABEL_KEYS: Record<string, string> = {
+  OWNER: "roles.owner",
+  ADMIN: "roles.admin",
+  EDITOR: "roles.editor",
+  VIEWER: "roles.viewer",
+};
+
 export function Badge({
   label,
   tone = "neutral",
@@ -859,11 +868,22 @@ export function StatusBadge({
 }
 
 export function RoleBadge({ role }: { role: Role | string }) {
+  const { t } = useTranslation();
+  const normalized = role.trim().toUpperCase();
+  const key = ROLE_LABEL_KEYS[normalized];
+  const label = key
+    ? t(key, { defaultValue: role })
+    : t(`roles.${normalized.toLowerCase()}`, { defaultValue: role });
+
   return (
     <Badge
-      label={role}
+      label={label}
       tone={
-        role === "OWNER" ? "warning" : role === "ADMIN" ? "info" : "neutral"
+        normalized === "OWNER"
+          ? "warning"
+          : normalized === "ADMIN"
+            ? "info"
+            : "neutral"
       }
     />
   );
@@ -1006,6 +1026,7 @@ export function Sheet({
   children: ReactNode;
   footer?: ReactNode;
 }) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -1031,7 +1052,7 @@ export function Sheet({
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close"
+              accessibilityLabel={t("Close")}
               onPress={onClose}
               className="min-h-[44px] min-w-[44px] items-center justify-center rounded-control active:bg-secondary"
             >
