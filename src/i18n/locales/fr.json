@@ -791,5 +791,11 @@
   "Allowed": "Autorisé",
   "Denied": "Refusé",
   "In allowed CIDR": "Dans une plage CIDR autorisée",
-  "Zero Trust compliant": "Conforme aux exigences Zero Trust"
+  "Zero Trust compliant": "Conforme aux exigences Zero Trust",
+  "roles": {
+    "owner": "Propriétaire",
+    "admin": "Administrateur",
+    "editor": "Éditeur",
+    "viewer": "Lecteur"
+  }
 }
