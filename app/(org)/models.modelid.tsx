@@ -47,6 +47,14 @@ interface LlmContextResponse {
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_PRESETS = [10, 20, 50, 100] as const;
 
+const MODEL_STATUS_KEYS: Record<string, { key: string; fallback: string }> = {
+  DRAFT: { key: "pipeline.draft", fallback: "Draft" },
+  ENRICHED: { key: "pipeline.enriched", fallback: "Enriched" },
+  APPROVED: { key: "pipeline.approved", fallback: "Approved" },
+  ARCHIVED: { key: "pipeline.archived", fallback: "Archived" },
+  PENDING: { key: "pipeline.pending", fallback: "Pending review" },
+};
+
 const EMPTY_MEASURE = {
   name: "",
   expression: "",
@@ -87,6 +95,16 @@ export default function ModelDetailScreen({
   const toast = useToast();
   const queryClient = useQueryClient();
   const { orgId, canAdmin: orgCanAdmin, role } = useOrg();
+
+  const translateModelStatus = (status?: string | null): string => {
+    if (!status) return "";
+    const normalized = String(status).trim().toUpperCase();
+    const mapped = MODEL_STATUS_KEYS[normalized];
+    if (mapped) {
+      return t(mapped.key, { defaultValue: mapped.fallback });
+    }
+    return t(status, { defaultValue: status });
+  };
 
   const normalizedRole = String(role ?? "").toUpperCase();
   const canEdit =
@@ -295,6 +313,11 @@ export default function ModelDetailScreen({
     : 0;
   const llmJson = llmQuery.data ? JSON.stringify(llmQuery.data, null, 2) : "";
 
+  const isModelApproved =
+    String(model?.status ?? "")
+      .trim()
+      .toUpperCase() === "APPROVED";
+
   return (
     <>
       <Screen<Measure>
@@ -345,7 +368,11 @@ export default function ModelDetailScreen({
                   </View>
                   <StatusBadge
                     status={item.approved ? "APPROVED" : "PENDING"}
-                    label={item.approved ? t("Approved") : t("Pending review")}
+                    label={
+                      item.approved
+                        ? translateModelStatus("APPROVED")
+                        : translateModelStatus("PENDING")
+                    }
                   />
                 </View>
 
@@ -440,15 +467,17 @@ export default function ModelDetailScreen({
           <Card>
             <View className="flex-row items-center justify-between gap-item">
               <View className="flex-row items-center gap-2">
-                <StatusBadge status={model.status} label={t(model.status)} />
+                <StatusBadge
+                  status={model.status}
+                  label={translateModelStatus(model.status)}
+                />
                 <Text className="font-mono text-[12px] text-muted-foreground">
                   v{model.version}
                 </Text>
               </View>
               {canAdmin ? (
                 <View className="flex-row flex-wrap gap-stack">
-                  {model.status !== "APPROVED" &&
-                  model.status !== t("Approved") ? (
+                  {!isModelApproved ? (
                     <Btn
                       small
                       variant="secondary"
