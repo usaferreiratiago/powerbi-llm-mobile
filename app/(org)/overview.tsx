@@ -1,23 +1,24 @@
 // Overview: governance health at a glance.
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 
 import {
-    Body,
-    Btn,
-    Card,
-    EmptyState,
-    ErrorBox,
-    formatDate,
-    Icon,
-    icons,
-    Screen,
-    SectionTitle,
-    SkeletonRows,
-    StatTile,
-    StatusBadge,
+  Body,
+  Btn,
+  Card,
+  EmptyState,
+  ErrorBox,
+  formatDate,
+  Icon,
+  icons,
+  Screen,
+  SectionTitle,
+  SkeletonRows,
+  StatTile,
+  StatusBadge,
 } from "@/features/ui";
 import { api, qk } from "@/lib/api";
 import { asList, errorMessage, http, orgPath } from "@/lib/http";
@@ -29,41 +30,68 @@ const PIPELINE = [
   { status: "Enriched", hint: "Descriptions and synonyms added" },
   { status: "Approved", hint: "Trusted by the LLM" },
   { status: "Archived", hint: "No longer in use" },
-];
+] as const;
 
 export default function OverviewScreen() {
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const c = useThemeColors();
   const { orgId, organization } = useOrg();
-  const enabled = !!orgId;
+  const enabled = Boolean(orgId);
 
   const models = useQuery({
     queryKey: qk.models(orgId, 1),
     queryFn: () => api.models(orgId, 1, 100),
     enabled,
+    staleTime: 15_000,
+    retry: 1,
   });
+
   const glossary = useQuery({
     queryKey: qk.glossary(orgId),
     queryFn: () => api.glossary(orgId),
     enabled,
+    staleTime: 15_000,
+    retry: 1,
   });
+
   const members = useQuery({
-    queryKey: qk.feature(orgId, "members"),
+    queryKey: qk.feature(orgId, "/members"),
     queryFn: async () =>
       asList<unknown>(await http<unknown>("GET", `${orgPath(orgId)}/members`)),
     enabled,
+    staleTime: 15_000,
+    retry: 1,
   });
 
-  const items = models.data?.items ?? [];
-  const byStatus = items.reduce<Record<string, number>>((acc, model) => {
-    const key = model.status.toLowerCase();
-    return { ...acc, [key]: (acc[key] ?? 0) + 1 };
-  }, {});
+  const items = useMemo(
+    () => (Array.isArray(models.data?.items) ? models.data.items : []),
+    [models.data?.items],
+  );
+
+  const byStatus = useMemo(
+    () =>
+      items.reduce<Record<string, number>>((acc, model) => {
+        const key = String(model.status ?? "").toLowerCase();
+        if (!key) return acc;
+        acc[key] = (acc[key] ?? 0) + 1;
+        return acc;
+      }, {}),
+    [items],
+  );
+
   const show = (value: number | undefined) =>
     value === undefined ? "–" : value;
+
   const refreshing =
     models.isRefetching || glossary.isRefetching || members.isRefetching;
+
+  const glossaryCount = Array.isArray(glossary.data)
+    ? glossary.data.length
+    : undefined;
+  const membersCount = Array.isArray(members.data)
+    ? members.data.length
+    : undefined;
 
   return (
     <Screen
@@ -84,6 +112,14 @@ export default function OverviewScreen() {
         />
       ) : null}
 
+      {glossary.error && !models.error ? (
+        <ErrorBox
+          message={errorMessage(glossary.error)}
+          retryLabel={t("Retry")}
+          onRetry={() => void glossary.refetch()}
+        />
+      ) : null}
+
       <View className="flex-row flex-wrap gap-item">
         <StatTile
           label={t("Semantic models")}
@@ -93,11 +129,8 @@ export default function OverviewScreen() {
           label={t("Approved models")}
           value={show(models.data ? (byStatus.approved ?? 0) : undefined)}
         />
-        <StatTile
-          label={t("Glossary terms")}
-          value={show(glossary.data?.length)}
-        />
-        <StatTile label={t("Members")} value={show(members.data?.length)} />
+        <StatTile label={t("Glossary terms")} value={show(glossaryCount)} />
+        <StatTile label={t("Members")} value={show(membersCount)} />
       </View>
 
       <Card>
@@ -139,7 +172,9 @@ export default function OverviewScreen() {
                   params: { modelId: model.id },
                 })
               }
-              className={`min-h-[56px] flex-row items-center gap-item py-stack active:opacity-70 ${index > 0 ? "border-t-hairline border-border" : ""}`}
+              className={`min-h-[56px] flex-row items-center gap-item py-stack active:opacity-70 ${
+                index > 0 ? "border-t-hairline border-border" : ""
+              }`}
             >
               <View className="flex-1">
                 <Text className="font-body-medium text-[15px] leading-[20px] text-foreground">

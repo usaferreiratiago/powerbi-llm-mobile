@@ -8,19 +8,19 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { MeasureCard, MeasureSheet } from "@/features/measures";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    Screen,
-    SelectField,
-    Sheet,
-    SkeletonRows,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  Screen,
+  SelectField,
+  Sheet,
+  SkeletonRows,
 } from "@/features/ui";
 import { api, qk, type Measure } from "@/lib/api";
 import { pickTextFile } from "@/lib/files";
@@ -87,7 +87,9 @@ export default function MeasuresScreen() {
   const models = useQuery({
     queryKey: qk.models(orgId, 1),
     queryFn: () => api.models(orgId, 1, 100),
-    enabled: !!orgId,
+    enabled: Boolean(orgId),
+    staleTime: 30_000,
+    retry: 1,
   });
 
   const options = useMemo(
@@ -96,17 +98,34 @@ export default function MeasuresScreen() {
         value: model.id,
         label: model.name,
       })),
-    [models.data],
+    [models.data?.items],
   );
 
   useEffect(() => {
-    if (!modelId && options[0]) setModelId(options[0].value);
+    setModelId("");
+    setSearch("");
+    setPage(1);
+    setEditing(null);
+    setSheetOpen(false);
+    setImportOpen(false);
+    setTmdlContent("");
+    setTargetTable("");
+    setOverwriteExisting(false);
+  }, [orgId]);
+
+  useEffect(() => {
+    if (!options.length) return;
+    if (!modelId || !options.some((opt) => opt.value === modelId)) {
+      setModelId(options[0].value);
+    }
   }, [modelId, options]);
 
   const measures = useQuery({
     queryKey: qk.measures(orgId, modelId),
     queryFn: () => api.measures(orgId, modelId),
-    enabled: !!orgId && !!modelId,
+    enabled: Boolean(orgId) && Boolean(modelId),
+    staleTime: 15_000,
+    retry: 1,
   });
 
   useEffect(() => {
@@ -146,21 +165,33 @@ export default function MeasuresScreen() {
     applyPageSize(parsed);
   };
 
-  const allMeasures = measures.data ?? [];
+  const allMeasures = useMemo(
+    () => (Array.isArray(measures.data) ? measures.data : []),
+    [measures.data],
+  );
+
+  const approvedCount = useMemo(
+    () => allMeasures.filter((item) => item.approved).length,
+    [allMeasures],
+  );
+
+  const normalizedSearch = search.trim().toLowerCase();
 
   const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return needle
-      ? allMeasures.filter(
-          (item) =>
-            item.name.toLowerCase().includes(needle) ||
-            item.expression.toLowerCase().includes(needle) ||
-            (item.description ?? "").toLowerCase().includes(needle) ||
-            (item.businessDefinition ?? "").toLowerCase().includes(needle) ||
-            (item.synonyms ?? []).some((s) => s.toLowerCase().includes(needle)),
-        )
-      : allMeasures;
-  }, [allMeasures, search]);
+    if (!normalizedSearch) return allMeasures;
+    return allMeasures.filter(
+      (item) =>
+        item.name.toLowerCase().includes(normalizedSearch) ||
+        item.expression.toLowerCase().includes(normalizedSearch) ||
+        (item.description ?? "").toLowerCase().includes(normalizedSearch) ||
+        (item.businessDefinition ?? "")
+          .toLowerCase()
+          .includes(normalizedSearch) ||
+        (item.synonyms ?? []).some((s) =>
+          s.toLowerCase().includes(normalizedSearch),
+        ),
+    );
+  }, [allMeasures, normalizedSearch]);
 
   const effectivePageSize = sanitizePageSize(pageSize);
   const totalPages = Math.max(
@@ -211,7 +242,10 @@ export default function MeasuresScreen() {
   const chooseFile = async () => {
     try {
       const file = await pickTextFile();
-      if (file) setTmdlContent(file.text);
+      if (file) {
+        setTmdlContent(file.text);
+        importTmdl.reset();
+      }
     } catch {
       toast.show({ message: t("That file could not be read.") });
     }
@@ -228,7 +262,10 @@ export default function MeasuresScreen() {
           {
             icon: icons.upload,
             label: t("Import TMDL"),
-            onPress: () => setImportOpen(true),
+            onPress: () => {
+              importTmdl.reset();
+              setImportOpen(true);
+            },
           },
           { icon: icons.plus, label: t("Add measure"), onPress: startCreate },
         ]
@@ -242,8 +279,11 @@ export default function MeasuresScreen() {
           "Add DAX or SQL measures with a business definition and synonyms.",
         )}
         actions={actions}
-        refreshing={measures.isRefetching}
-        onRefresh={() => void measures.refetch()}
+        refreshing={measures.isRefetching || models.isRefetching}
+        onRefresh={() => {
+          void models.refetch();
+          if (modelId) void measures.refetch();
+        }}
         list={{
           data: paginatedMeasures,
           keyExtractor: (measure) => measure.id,
@@ -270,6 +310,25 @@ export default function MeasuresScreen() {
                 icon={icons.database}
                 title={t("No semantic models")}
                 hint={t("Add a model, then define and approve its measures.")}
+              />
+            ) : allMeasures.length > 0 && filtered.length === 0 ? (
+              <EmptyState
+                icon={icons.sigma}
+                title={t("No matching measures")}
+                hint={t(
+                  'No measures matched "{{query}}". Try another search term.',
+                  { query: search.trim() },
+                )}
+                action={
+                  <Btn
+                    variant="secondary"
+                    label={t("Clear search")}
+                    onPress={() => {
+                      setSearch("");
+                      setPage(1);
+                    }}
+                  />
+                }
               />
             ) : (
               <EmptyState
@@ -323,118 +382,122 @@ export default function MeasuresScreen() {
             "Search measures, DAX expressions, definitions, or synonyms...",
           )}
           returnKeyType="search"
+          autoCorrect={false}
         />
 
         {measures.data ? (
           <Body muted>
-            {allMeasures.filter((item) => item.approved).length} /{" "}
-            {allMeasures.length} {t("Approved").toLowerCase()}
+            {approvedCount} / {allMeasures.length} {t("Approved").toLowerCase()}
           </Body>
         ) : null}
 
-        <Card>
-          <Body muted>
-            {filtered.length === 0
-              ? t("0 of {{total}} {{label}}", {
-                  total: allMeasures.length,
-                  label:
-                    allMeasures.length === 1 ? t("measure") : t("measures"),
-                })
-              : t(
-                  "Showing {{start}}–{{end}} of {{filtered}} ({{total}} total)",
-                  {
-                    start: rangeStart,
-                    end: rangeEnd,
-                    filtered: filtered.length,
+        {allMeasures.length > 0 ? (
+          <Card>
+            <Body muted>
+              {filtered.length === 0
+                ? t("0 of {{total}} {{label}}", {
                     total: allMeasures.length,
-                  },
-                )}
-          </Body>
+                    label:
+                      allMeasures.length === 1 ? t("measure") : t("measures"),
+                  })
+                : t(
+                    "Showing {{start}}–{{end}} of {{filtered}} ({{total}} total)",
+                    {
+                      start: rangeStart,
+                      end: rangeEnd,
+                      filtered: filtered.length,
+                      total: allMeasures.length,
+                    },
+                  )}
+            </Body>
 
-          <Field
-            label={t("Measures per page")}
-            value={pageSizeInput}
-            onChangeText={handlePageSizeInputChange}
-            onBlur={handlePageSizeInputBlur}
-            keyboardType="numeric"
-            mono
-          />
-
-          <Chips
-            label={t("Quick page sizes")}
-            options={PAGE_SIZE_PRESETS.map((preset) => ({
-              value: String(preset),
-              label: String(preset),
-            }))}
-            value={String(effectivePageSize)}
-            onChange={(value) => applyPageSize(Number(value))}
-          />
-
-          <Body muted>
-            {t(
-              "Page {{current}} of {{total}} ({{size}} per page · {{count}} {{label}})",
-              {
-                current: currentPage,
-                total: totalPages,
-                size: effectivePageSize,
-                count: filtered.length,
-                label:
-                  filtered.length === 1
-                    ? t("matching measure")
-                    : t("matching measures"),
-              },
-            )}
-          </Body>
-
-          <View className="flex-row flex-wrap items-center gap-stack">
-            <Btn
-              small
-              variant="secondary"
-              label={t("First")}
-              disabled={currentPage <= 1}
-              onPress={() => setPage(1)}
+            <Field
+              label={t("Measures per page")}
+              value={pageSizeInput}
+              onChangeText={handlePageSizeInputChange}
+              onBlur={handlePageSizeInputBlur}
+              keyboardType="numeric"
+              mono
             />
-            <Btn
-              small
-              variant="secondary"
-              label={t("Previous")}
-              disabled={currentPage <= 1}
-              onPress={() => setPage((p) => Math.max(1, p - 1))}
+
+            <Chips
+              label={t("Quick page sizes")}
+              options={PAGE_SIZE_PRESETS.map((preset) => ({
+                value: String(preset),
+                label: String(preset),
+              }))}
+              value={String(effectivePageSize)}
+              onChange={(value) => applyPageSize(Number(value))}
             />
-            {getPageNumbers(currentPage, totalPages).map((entry, index) =>
-              entry === "ellipsis" ? (
-                <Text
-                  key={`ellipsis-${index}`}
-                  className="px-1 text-[12px] text-muted-foreground"
-                >
-                  …
-                </Text>
-              ) : (
+
+            <Body muted>
+              {t(
+                "Page {{current}} of {{total}} ({{size}} per page · {{count}} {{label}})",
+                {
+                  current: currentPage,
+                  total: totalPages,
+                  size: effectivePageSize,
+                  count: filtered.length,
+                  label:
+                    filtered.length === 1
+                      ? t("matching measure")
+                      : t("matching measures"),
+                },
+              )}
+            </Body>
+
+            {totalPages > 1 ? (
+              <View className="flex-row flex-wrap items-center gap-stack">
                 <Btn
-                  key={entry}
                   small
-                  variant={entry === currentPage ? "primary" : "ghost"}
-                  label={String(entry)}
-                  onPress={() => setPage(entry)}
+                  variant="secondary"
+                  label={t("First")}
+                  disabled={currentPage <= 1}
+                  onPress={() => setPage(1)}
                 />
-              ),
-            )}
-            <Btn
-              small
-              variant="secondary"
-              label={t("Next")}
-              disabled={currentPage >= totalPages}
-              onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
-            />
-            <Btn
-              small
-              variant="secondary"
-              label={t("Last")}
-              disabled={currentPage >= totalPages}
-              onPress={() => setPage(totalPages)}
-            />
-          </View>
-        </Card>
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Previous")}
+                  disabled={currentPage <= 1}
+                  onPress={() => setPage((p) => Math.max(1, p - 1))}
+                />
+                {getPageNumbers(currentPage, totalPages).map((entry, index) =>
+                  entry === "ellipsis" ? (
+                    <Text
+                      key={`ellipsis-${index}`}
+                      className="px-1 text-[12px] text-muted-foreground"
+                    >
+                      …
+                    </Text>
+                  ) : (
+                    <Btn
+                      key={entry}
+                      small
+                      variant={entry === currentPage ? "primary" : "ghost"}
+                      label={String(entry)}
+                      onPress={() => setPage(entry)}
+                    />
+                  ),
+                )}
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Next")}
+                  disabled={currentPage >= totalPages}
+                  onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
+                />
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Last")}
+                  disabled={currentPage >= totalPages}
+                  onPress={() => setPage(totalPages)}
+                />
+              </View>
+            ) : null}
+          </Card>
+        ) : null}
       </Screen>
 
       <MeasureSheet
@@ -470,7 +533,10 @@ export default function MeasuresScreen() {
         <Field
           label={t("TMDL content")}
           value={tmdlContent}
-          onChangeText={setTmdlContent}
+          onChangeText={(text) => {
+            setTmdlContent(text);
+            importTmdl.reset();
+          }}
           area
           mono
           autoCorrect={false}
@@ -480,6 +546,7 @@ export default function MeasuresScreen() {
           value={targetTable}
           onChangeText={setTargetTable}
           mono
+          autoCorrect={false}
         />
         <Toggle
           label={t("Overwrite existing measures")}

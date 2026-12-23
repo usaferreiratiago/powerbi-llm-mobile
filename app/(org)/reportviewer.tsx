@@ -1,23 +1,23 @@
 // Report Viewer: render a Fabric report layout JSON as a canvas wireframe with its pages, bookmarks and bindings.
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { VIEWER_SAMPLE_LAYOUT_JSON } from "@/features/samples";
 import {
-    Badge,
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    Field,
-    icons,
-    KeyValue,
-    Screen,
-    SectionTitle,
+  Badge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  SectionTitle,
 } from "@/features/ui";
 import { pickTextFile } from "@/lib/files";
 import { errorMessage, http } from "@/lib/http";
@@ -98,8 +98,68 @@ interface RenderedLayout {
   activePage: RenderedPage;
 }
 
+const MAX_LAYOUT_JSON_CHARS = 2 * 1024 * 1024;
+
 const bindingText = (items: Binding[]) =>
   items.map((item) => `${item.table}[${item.field}] · ${item.role}`).join("\n");
+
+function clampPct(value: unknown, fallback: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(0, Math.min(100, num));
+}
+
+function normalizeRenderedLayout(raw: RenderedLayout): RenderedLayout {
+  const activePage = raw.activePage;
+  const visuals = Array.isArray(activePage?.visuals) ? activePage.visuals : [];
+  return {
+    ...raw,
+    availablePages: Array.isArray(raw.availablePages) ? raw.availablePages : [],
+    availableBookmarks: Array.isArray(raw.availableBookmarks)
+      ? raw.availableBookmarks
+      : [],
+    semanticBindings: {
+      tables: Array.isArray(raw.semanticBindings?.tables)
+        ? raw.semanticBindings.tables
+        : [],
+      measures: Array.isArray(raw.semanticBindings?.measures)
+        ? raw.semanticBindings.measures
+        : [],
+      columns: Array.isArray(raw.semanticBindings?.columns)
+        ? raw.semanticBindings.columns
+        : [],
+    },
+    activePage: activePage
+      ? {
+          ...activePage,
+          width:
+            Number.isFinite(activePage.width) && activePage.width > 0
+              ? activePage.width
+              : 1280,
+          height:
+            Number.isFinite(activePage.height) && activePage.height > 0
+              ? activePage.height
+              : 720,
+          visualCount: Number(activePage.visualCount ?? visuals.length),
+          visibleVisualCount: Number(
+            activePage.visibleVisualCount ??
+              visuals.filter((v) => v.visibility === "visible").length,
+          ),
+          visuals: visuals.map((v) => ({
+            ...v,
+            measures: Array.isArray(v.measures) ? v.measures : [],
+            categories: Array.isArray(v.categories) ? v.categories : [],
+            normalizedBounds: {
+              leftPct: clampPct(v.normalizedBounds?.leftPct, 0),
+              topPct: clampPct(v.normalizedBounds?.topPct, 0),
+              widthPct: clampPct(v.normalizedBounds?.widthPct, 10),
+              heightPct: clampPct(v.normalizedBounds?.heightPct, 10),
+            },
+          })),
+        }
+      : activePage,
+  };
+}
 
 export default function ReportViewerScreen() {
   const { t } = useTranslation();
@@ -116,11 +176,17 @@ export default function ReportViewerScreen() {
 
   const render = useMutation({
     mutationFn: (options: { pageName?: string; bookmarkName?: string }) => {
+      if (rawJson.length > MAX_LAYOUT_JSON_CHARS) {
+        throw new Error(t("Layout JSON exceeds the maximum allowed size."));
+      }
       let layout: unknown;
       try {
         layout = JSON.parse(rawJson);
       } catch {
         throw new Error(t("Layout JSON is not valid JSON."));
+      }
+      if (!layout || typeof layout !== "object") {
+        throw new Error(t("Layout JSON must be a JSON object."));
       }
       return http<RenderedLayout>("POST", "/report-viewer/render", {
         layout,
@@ -128,13 +194,15 @@ export default function ReportViewerScreen() {
         ...(options.bookmarkName ? { bookmarkName: options.bookmarkName } : {}),
       });
     },
-    onSuccess: (result) => {
-      setPageName(result.activePageName);
+    onSuccess: (rawResult) => {
+      const result = normalizeRenderedLayout(rawResult);
+      setPageName(result.activePageName ?? "");
       setBookmarkName(result.activeBookmarkName ?? "");
+      const pageVisuals = result.activePage?.visuals ?? [];
       setVisualName((current) =>
-        result.activePage.visuals.some((visual) => visual.name === current)
+        pageVisuals.some((visual) => visual.name === current)
           ? current
-          : (result.activePage.visuals[0]?.name ?? ""),
+          : (pageVisuals[0]?.name ?? ""),
       );
     },
   });
@@ -143,16 +211,51 @@ export default function ReportViewerScreen() {
     try {
       const file = await pickTextFile();
       if (!file) return;
+      if (file.text.length > MAX_LAYOUT_JSON_CHARS) {
+        toast.show({
+          message: t("Selected layout JSON exceeds the maximum allowed size."),
+        });
+        return;
+      }
       setRawJson(file.text);
       setSourceFileName(file.name);
+      render.reset();
     } catch {
       toast.show({ message: t("That file could not be opened.") });
     }
   };
 
-  const rendered = render.data;
+  const rendered = useMemo(
+    () => (render.data ? normalizeRenderedLayout(render.data) : null),
+    [render.data],
+  );
   const page = rendered?.activePage;
-  const selected = page?.visuals.find((visual) => visual.name === visualName);
+  const pageVisuals = useMemo(
+    () => (Array.isArray(page?.visuals) ? page.visuals : []),
+    [page?.visuals],
+  );
+  const visibleVisuals = useMemo(
+    () =>
+      pageVisuals
+        .filter((visual) => visual.visibility === "visible")
+        .slice()
+        .sort((a, b) => (a.position?.z ?? 0) - (b.position?.z ?? 0)),
+    [pageVisuals],
+  );
+  const selected = useMemo(
+    () => pageVisuals.find((visual) => visual.name === visualName),
+    [pageVisuals, visualName],
+  );
+
+  useEffect(() => {
+    if (!pageVisuals.length) {
+      setVisualName("");
+      return;
+    }
+    if (!pageVisuals.some((v) => v.name === visualName)) {
+      setVisualName(pageVisuals[0].name);
+    }
+  }, [pageVisuals, visualName]);
 
   return (
     <Screen
@@ -169,6 +272,7 @@ export default function ReportViewerScreen() {
             variant="secondary"
             label={t("Upload Layout JSON")}
             icon={icons.upload}
+            disabled={render.isPending}
             onPress={() => void upload()}
           />
           <Btn
@@ -176,16 +280,20 @@ export default function ReportViewerScreen() {
             variant="ghost"
             label={showEditor ? t("Hide Layout JSON") : t("Edit Layout JSON")}
             icon={icons.edit}
-            onPress={() => setShowEditor(!showEditor)}
+            onPress={() => setShowEditor((prev) => !prev)}
           />
         </View>
         {showEditor ? (
           <Field
             label="JSON"
             value={rawJson}
-            onChangeText={setRawJson}
+            onChangeText={(text) => {
+              setRawJson(text);
+              if (render.error) render.reset();
+            }}
             area
             mono
+            autoCapitalize="none"
             autoCorrect={false}
             className="max-h-[320px]"
           />
@@ -197,6 +305,7 @@ export default function ReportViewerScreen() {
           label={t("Render Layout")}
           icon={icons.play}
           loading={render.isPending}
+          disabled={render.isPending || !rawJson.trim()}
           onPress={() =>
             render.mutate({
               pageName: pageName || undefined,
@@ -252,6 +361,7 @@ export default function ReportViewerScreen() {
               }}
             />
           ) : null}
+
           {rendered.availableBookmarks.length > 0 ? (
             <Chips
               label={t("Bookmark")}
@@ -281,7 +391,7 @@ export default function ReportViewerScreen() {
             </SectionTitle>
             <View
               accessibilityLabel={t("Canvas")}
-              className="overflow-hidden rounded-control border-hairline border-border bg-muted"
+              className="relative overflow-hidden rounded-control border-hairline border-border bg-muted"
               style={{
                 aspectRatio:
                   page.width > 0 && page.height > 0
@@ -289,22 +399,25 @@ export default function ReportViewerScreen() {
                     : 16 / 9,
               }}
             >
-              {page.visuals
-                .filter((visual) => visual.visibility === "visible")
-                .map((visual) => (
-                  <View
+              {visibleVisuals.map((visual) => {
+                const isActive = visual.name === visualName;
+                return (
+                  <Pressable
                     key={visual.name}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isActive }}
+                    accessibilityLabel={visual.title || visual.name}
+                    onPress={() => setVisualName(visual.name)}
                     className={cn(
                       "absolute overflow-hidden rounded-sm border bg-card p-[2px]",
-                      visual.name === visualName
-                        ? "border-primary"
-                        : "border-border",
+                      isActive ? "border-primary" : "border-border",
                     )}
                     style={{
                       left: `${visual.normalizedBounds.leftPct}%`,
                       top: `${visual.normalizedBounds.topPct}%`,
                       width: `${visual.normalizedBounds.widthPct}%`,
                       height: `${visual.normalizedBounds.heightPct}%`,
+                      zIndex: (visual.position?.z ?? 0) + 1,
                     }}
                   >
                     <Text
@@ -319,13 +432,14 @@ export default function ReportViewerScreen() {
                     >
                       {visual.visualType}
                     </Text>
-                  </View>
-                ))}
+                  </Pressable>
+                );
+              })}
             </View>
-            {page.visuals.length === 0 ? (
+            {pageVisuals.length === 0 ? (
               <Body muted>{t("No visuals defined on this page.")}</Body>
             ) : null}
-            {page.visuals.map((visual) => {
+            {pageVisuals.map((visual) => {
               const active = visual.name === visualName;
               return (
                 <Pressable

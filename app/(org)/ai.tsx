@@ -1,7 +1,7 @@
 // AI: which model providers the organization uses, their keys and a prompt to try them.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from 'react-i18next';
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 
 import { Toggle } from "@/components/native";
@@ -61,6 +61,64 @@ interface AiProviderConfig {
   isActive: boolean;
 }
 
+const PROVIDER_ORDER: AiProvider[] = ["CLAUDE", "GEMINI", "OPENAI", "DEEPSEEK"];
+
+const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
+
+const FALLBACK_CATALOG: Record<AiProvider, ProviderCatalogItem> = {
+  CLAUDE: {
+    provider: "CLAUDE",
+    name: "Claude (Anthropic)",
+    defaultModel: "claude-sonnet-4-5",
+    defaultBaseUrl: "https://api.anthropic.com/v1/messages",
+    models: [
+      {
+        id: "claude-sonnet-4-5",
+        label: "Claude Sonnet 4.5",
+        recommended: true,
+      },
+      { id: "claude-opus-4-5", label: "Claude Opus 4.5" },
+      { id: "claude-haiku-4-5", label: "Claude Haiku 4.5" },
+    ],
+  },
+  GEMINI: {
+    provider: "GEMINI",
+    name: "Gemini (Google)",
+    defaultModel: GEMINI_DEFAULT_MODEL,
+    defaultBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    models: [
+      {
+        id: GEMINI_DEFAULT_MODEL,
+        label: "Gemini 3.5 Flash-Lite",
+        recommended: true,
+      },
+      { id: "gemini-3.5-flash", label: "Gemini 3.5 Flash" },
+      { id: "gemini-3.5-pro", label: "Gemini 3.5 Pro" },
+    ],
+  },
+  OPENAI: {
+    provider: "OPENAI",
+    name: "OpenAI",
+    defaultModel: "gpt-4.1",
+    defaultBaseUrl: "https://api.openai.com/v1/chat/completions",
+    models: [
+      { id: "gpt-4.1", label: "GPT-4.1", recommended: true },
+      { id: "gpt-4.1-mini", label: "GPT-4.1 Mini" },
+      { id: "o3-mini", label: "o3-mini" },
+    ],
+  },
+  DEEPSEEK: {
+    provider: "DEEPSEEK",
+    name: "DeepSeek",
+    defaultModel: "deepseek-chat",
+    defaultBaseUrl: "https://api.deepseek.com/chat/completions",
+    models: [
+      { id: "deepseek-chat", label: "DeepSeek Chat (V3)", recommended: true },
+      { id: "deepseek-reasoner", label: "DeepSeek Reasoner (R1)" },
+    ],
+  },
+};
+
 const EMPTY = {
   model: "",
   apiKey: "",
@@ -69,6 +127,71 @@ const EMPTY = {
   temperature: "0.2",
   maxTokens: "2048",
 };
+
+function normalizeGeminiModel(rawModel: string): string {
+  const trimmed = rawModel.trim().replace(/^models\//i, "");
+  if (!trimmed || trimmed.toLowerCase() === "gemini-2.5-flash") {
+    return GEMINI_DEFAULT_MODEL;
+  }
+  return trimmed;
+}
+
+function normalizeProviderModels(
+  provider: AiProvider,
+  models: AiModelOption[] | undefined,
+): AiModelOption[] {
+  const fallback = FALLBACK_CATALOG[provider].models;
+  if (!Array.isArray(models) || models.length === 0) {
+    return fallback;
+  }
+  if (provider !== "GEMINI") {
+    return models;
+  }
+
+  const normalized = models.map((item) => {
+    const id = normalizeGeminiModel(item.id);
+    const label =
+      item.id === "gemini-2.5-flash" || id === GEMINI_DEFAULT_MODEL
+        ? "Gemini 3.5 Flash-Lite"
+        : item.label;
+    return { ...item, id, label };
+  });
+
+  const deduped = new Map<string, AiModelOption>();
+  for (const item of normalized) {
+    if (!deduped.has(item.id)) {
+      deduped.set(item.id, item);
+    }
+  }
+  return Array.from(deduped.values());
+}
+
+function mergeCatalog(
+  apiProviders: ProviderCatalogItem[] | undefined,
+): ProviderCatalogItem[] {
+  const map = new Map<AiProvider, ProviderCatalogItem>();
+  for (const p of PROVIDER_ORDER) {
+    map.set(p, FALLBACK_CATALOG[p]);
+  }
+  if (Array.isArray(apiProviders)) {
+    for (const item of apiProviders) {
+      const base = FALLBACK_CATALOG[item.provider];
+      const defaultModel =
+        item.provider === "GEMINI"
+          ? normalizeGeminiModel(item.defaultModel || GEMINI_DEFAULT_MODEL)
+          : item.defaultModel || base.defaultModel;
+      map.set(item.provider, {
+        ...base,
+        ...item,
+        name: item.name || base.name,
+        defaultModel,
+        defaultBaseUrl: item.defaultBaseUrl ?? base.defaultBaseUrl,
+        models: normalizeProviderModels(item.provider, item.models),
+      });
+    }
+  }
+  return PROVIDER_ORDER.map((p) => map.get(p)!);
+}
 
 export default function AiScreen() {
   const { t } = useTranslation();
@@ -84,6 +207,11 @@ export default function AiScreen() {
     select: (raw) => asList<AiProviderConfig>(raw),
   });
 
+  const catalogList = useMemo(
+    () => mergeCatalog(providers.data),
+    [providers.data],
+  );
+
   const [provider, setProvider] = useState<AiProvider>("CLAUDE");
   const [isActive, setIsActive] = useState(true);
   const [prompt, setPrompt] = useState("");
@@ -93,20 +221,53 @@ export default function AiScreen() {
   const form = useForm(EMPTY);
   const { setValues } = form;
 
-  const catalog = providers.data?.find((item) => item.provider === provider);
-  const config = configs.data?.find((item) => item.provider === provider);
+  const hasInitializedProvider = useRef(false);
 
   useEffect(() => {
-    if (
-      providers.data?.length &&
-      !providers.data.some((item) => item.provider === provider)
-    )
-      setProvider(providers.data[0].provider);
-  }, [providers.data, provider]);
+    hasInitializedProvider.current = false;
+  }, [orgId]);
 
   useEffect(() => {
+    if (hasInitializedProvider.current) return;
+    if (!configs.data?.length) return;
+    const active = configs.data.find((c) => c.isActive);
+    if (active) {
+      setProvider(active.provider);
+      hasInitializedProvider.current = true;
+    }
+  }, [configs.data]);
+
+  const catalog = useMemo(
+    () => catalogList.find((item) => item.provider === provider),
+    [catalogList, provider],
+  );
+
+  const config = useMemo(() => {
+    const found = configs.data?.find((item) => item.provider === provider);
+    if (!found) return undefined;
+    return {
+      ...found,
+      model:
+        found.provider === "GEMINI"
+          ? normalizeGeminiModel(found.model)
+          : found.model,
+      availableModels: normalizeProviderModels(
+        found.provider,
+        found.availableModels,
+      ),
+    };
+  }, [configs.data, provider]);
+
+  useEffect(() => {
+    const resolvedModel =
+      provider === "GEMINI"
+        ? normalizeGeminiModel(
+            config?.model ?? catalog?.defaultModel ?? GEMINI_DEFAULT_MODEL,
+          )
+        : (config?.model ?? catalog?.defaultModel ?? "");
+
     setValues({
-      model: config?.model ?? catalog?.defaultModel ?? "",
+      model: resolvedModel,
       apiKey: "",
       baseUrl: config?.baseUrl ?? catalog?.defaultBaseUrl ?? "",
       systemPrompt: config?.systemPrompt ?? "",
@@ -115,7 +276,7 @@ export default function AiScreen() {
     });
     setIsActive(config?.isActive ?? true);
     setOutput(null);
-  }, [config, catalog, setValues]);
+  }, [provider, config, catalog, setValues]);
 
   const modelOptions = useMemo(() => {
     const list = config?.availableModels?.length
@@ -129,10 +290,15 @@ export default function AiScreen() {
     }));
   }, [config, catalog, t]);
 
-  const refresh = () =>
+  const refresh = () => {
     void queryClient.invalidateQueries({
       queryKey: qk.feature(orgId, "/ai/configs"),
     });
+    void queryClient.invalidateQueries({
+      queryKey: qk.feature(orgId, "/ai/providers"),
+    });
+  };
+
   const v = form.values;
   const temperature = Number(v.temperature.replace(",", "."));
   const maxTokens = Number(v.maxTokens);
@@ -141,16 +307,22 @@ export default function AiScreen() {
     temperature >= 0 &&
     temperature <= 2 &&
     Number.isInteger(maxTokens) &&
-    maxTokens > 0;
+    maxTokens > 0 &&
+    maxTokens <= 128000;
+
+  const resolvedSaveModel =
+    provider === "GEMINI"
+      ? normalizeGeminiModel(v.model.trim())
+      : v.model.trim();
 
   const save = useMutation({
     mutationFn: () =>
       http<AiProviderConfig>("PUT", `${base}/config`, {
         provider,
-        model: v.model.trim(),
+        model: resolvedSaveModel,
         ...(v.apiKey.trim() ? { apiKey: v.apiKey.trim() } : {}),
-        baseUrl: v.baseUrl.trim() || undefined,
-        systemPrompt: v.systemPrompt.trim() || undefined,
+        baseUrl: v.baseUrl.trim() || null,
+        systemPrompt: v.systemPrompt.trim() || null,
         temperature,
         maxTokens,
         isActive,
@@ -171,19 +343,33 @@ export default function AiScreen() {
   });
 
   const generate = useMutation({
-    mutationFn: () =>
-      http<{ provider: AiProvider; model: string; output: string }>(
+    mutationFn: () => {
+      const rawModel = v.model.trim();
+      const resolvedModel = rawModel
+        ? provider === "GEMINI"
+          ? normalizeGeminiModel(rawModel)
+          : rawModel
+        : undefined;
+
+      return http<{ provider: AiProvider; model: string; output: string }>(
         "POST",
         `${base}/generate`,
         {
           provider,
-          model: v.model.trim() || undefined,
+          model: resolvedModel,
           ...(v.baseUrl.trim() ? { baseUrl: v.baseUrl.trim() } : {}),
           prompt: prompt.trim(),
         },
-      ),
+      );
+    },
     onSuccess: (result) =>
-      setOutput({ model: result.model, text: result.output }),
+      setOutput({
+        model:
+          result.provider === "GEMINI"
+            ? normalizeGeminiModel(result.model)
+            : result.model,
+        text: result.output,
+      }),
   });
 
   const askRemove = async () => {
@@ -197,10 +383,12 @@ export default function AiScreen() {
     if (confirmed) remove.mutate();
   };
 
-  const providerOptions = (providers.data ?? []).map((item) => ({
+  const providerOptions = catalogList.map((item) => ({
     value: item.provider,
     label: item.name,
   }));
+
+  const isModelInOptions = modelOptions.some((opt) => opt.value === v.model);
 
   return (
     <Screen
@@ -208,7 +396,7 @@ export default function AiScreen() {
       description={t(
         "Configure the model providers used for enrichment, chat and evaluation.",
       )}
-      refreshing={configs.isRefetching}
+      refreshing={configs.isRefetching || providers.isRefetching}
       onRefresh={() => {
         void providers.refetch();
         void configs.refetch();
@@ -230,14 +418,15 @@ export default function AiScreen() {
         />
       ) : null}
 
-      {providerOptions.length ? (
-        <Chips
-          label={t("Provider")}
-          options={providerOptions}
-          value={provider}
-          onChange={setProvider}
-        />
-      ) : null}
+      <Chips
+        label={t("Provider")}
+        options={providerOptions}
+        value={provider}
+        onChange={(next) => {
+          hasInitializedProvider.current = true;
+          setProvider(next as AiProvider);
+        }}
+      />
 
       {catalog ? (
         <>
@@ -259,7 +448,7 @@ export default function AiScreen() {
               label={t("API key")}
               value={
                 config?.maskedApiKey ??
-                (config?.usingEnvFallback
+                (config?.hasApiKey || config?.usingEnvFallback
                   ? t("Using server environment key")
                   : t("Not set"))
               }
@@ -273,7 +462,7 @@ export default function AiScreen() {
             {save.error ? (
               <Banner tone="error">{errorMessage(save.error)}</Banner>
             ) : null}
-            {modelOptions.length ? (
+            {modelOptions.length && isModelInOptions ? (
               <SelectField
                 label={t("Model")}
                 options={modelOptions}
@@ -343,7 +532,7 @@ export default function AiScreen() {
             {!numbersValid ? (
               <Body muted>
                 {t(
-                  "Temperature must be between 0 and 2, and max tokens a whole number.",
+                  "Temperature must be between 0 and 2, and max tokens a whole number between 1 and 128000.",
                 )}
               </Body>
             ) : null}
@@ -358,7 +547,7 @@ export default function AiScreen() {
                 <Btn
                   label={t("Save")}
                   loading={save.isPending}
-                  disabled={!v.model.trim() || !numbersValid}
+                  disabled={!resolvedSaveModel || !numbersValid}
                   onPress={() => save.mutate()}
                 />
                 {config?.id ? (

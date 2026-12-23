@@ -1,6 +1,6 @@
 // Report: generate a Fabric report or dashboard layout from a prompt and a TMDL definition.
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
@@ -8,21 +8,22 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { REPORT_DEFAULT_PROMPT, REPORT_SAMPLE_TMDL } from "@/features/samples";
 import {
-    Badge,
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    CodeBlock,
-    Field,
-    icons,
-    KeyValue,
-    pretty,
-    Screen,
-    SectionTitle,
-    SelectField,
-    StatTile,
+  Badge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  CodeBlock,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  pretty,
+  Screen,
+  SectionTitle,
+  SelectField,
+  StatTile,
 } from "@/features/ui";
 import { api, qk } from "@/lib/api";
 import { pickTextFile, saveAndShare } from "@/lib/files";
@@ -74,8 +75,25 @@ interface GeneratedLayout {
   }[];
 }
 
+const MAX_TMDL_CHARS = 512_000;
+
 const bindingText = (items: Binding[]) =>
   items.map((item) => `${item.table}[${item.field}]`).join(", ");
+
+function sanitizeFileBaseName(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return cleaned || "report";
+}
+
+function normalizeTmdlFileName(raw: string): string {
+  const trimmed = raw.trim().replace(/^\/+/, "");
+  if (!trimmed) return "model.tmdl";
+  return trimmed.endsWith(".tmdl") ? trimmed : `${trimmed}.tmdl`;
+}
 
 export default function ReportScreen() {
   const { t } = useTranslation();
@@ -97,16 +115,34 @@ export default function ReportScreen() {
   const docs = useQuery({
     queryKey: qk.tmdl(orgId),
     queryFn: () => api.tmdlDocuments(orgId),
-    enabled: !!orgId,
+    enabled: Boolean(orgId),
+    staleTime: 30_000,
+    retry: 1,
   });
+
+  useEffect(() => {
+    setSelectedDocId("");
+    setSemanticModelId("");
+    setPageIndex(0);
+    setShowJson(false);
+  }, [orgId]);
 
   const generate = useMutation({
     mutationFn: () => {
-      if (!prompt.trim())
+      if (!orgId) {
+        throw new Error(
+          t("Select an organization before generating a layout."),
+        );
+      }
+      if (!prompt.trim()) {
         throw new Error(
           t("Enter a prompt describing the dashboard or report."),
         );
-      const normalizedFileName = fileName.trim() || "model.tmdl";
+      }
+      if (tmdlContent.length > MAX_TMDL_CHARS) {
+        throw new Error(t("TMDL content exceeds the maximum allowed size."));
+      }
+      const normalizedFileName = normalizeTmdlFileName(fileName);
       return http<GeneratedLayout>("POST", "/reports/generate", {
         prompt: prompt.trim(),
         artifactType,
@@ -125,18 +161,24 @@ export default function ReportScreen() {
     onSuccess: () => {
       setPageIndex(0);
       setShowJson(false);
+      toast.show({ message: t("Fabric layout generated.") });
     },
   });
 
+  const docList = useMemo(
+    () => (Array.isArray(docs.data) ? docs.data : []),
+    [docs.data],
+  );
+
   const selectDoc = (id: string) => {
     setSelectedDocId(id);
-    const doc = (docs.data ?? []).find((item) => item.id === id);
+    const doc = docList.find((item) => item.id === id);
     if (!doc) {
       setFileName("tables/FactOrders.tmdl");
       setTmdlContent(REPORT_SAMPLE_TMDL);
       return;
     }
-    setFileName(doc.name.endsWith(".tmdl") ? doc.name : `${doc.name}.tmdl`);
+    setFileName(normalizeTmdlFileName(doc.name));
     setTmdlContent(doc.enrichedContent || doc.rawContent || "");
   };
 
@@ -144,8 +186,14 @@ export default function ReportScreen() {
     try {
       const file = await pickTextFile();
       if (!file) return;
+      if (file.text.length > MAX_TMDL_CHARS) {
+        toast.show({
+          message: t("Selected TMDL file exceeds the maximum allowed size."),
+        });
+        return;
+      }
       setSelectedDocId("");
-      setFileName(file.name);
+      setFileName(normalizeTmdlFileName(file.name));
       setTmdlContent(file.text);
     } catch {
       toast.show({ message: t("That file could not be opened.") });
@@ -153,28 +201,52 @@ export default function ReportScreen() {
   };
 
   const layout = generate.data;
-  const page =
-    layout?.pages[Math.min(pageIndex, (layout?.pages.length ?? 1) - 1)];
-  const docOptions = [
-    { value: "", label: t("— Sample / Custom —") },
-    ...(docs.data ?? []).map((doc) => ({
-      value: doc.id,
-      label: `${doc.name} (${doc.enrichedContent ? t("Enriched") : t("RAW")})`,
-    })),
-  ];
+  const pages = useMemo(
+    () => (Array.isArray(layout?.pages) ? layout.pages : []),
+    [layout?.pages],
+  );
+  const bookmarks = useMemo(
+    () => (Array.isArray(layout?.bookmarks) ? layout.bookmarks : []),
+    [layout?.bookmarks],
+  );
+
+  const safePageIndex =
+    pages.length > 0 ? Math.min(Math.max(0, pageIndex), pages.length - 1) : 0;
+  const page = pages[safePageIndex];
+
+  const docOptions = useMemo(
+    () => [
+      { value: "", label: t("— Sample / Custom —") },
+      ...docList.map((doc) => ({
+        value: doc.id,
+        label: `${doc.name} (${doc.enrichedContent ? t("Enriched") : t("RAW")})`,
+      })),
+    ],
+    [docList, t],
+  );
 
   const exportJson = async () => {
     if (!layout) return;
     try {
+      const baseName = sanitizeFileBaseName(layout.reportName || "report");
       await saveAndShare(
-        `${(layout.reportName || "report").replace(/\s+/g, "-").toLowerCase()}-layout.json`,
+        `${baseName}-layout.json`,
         pretty(layout),
         "application/json",
       );
     } catch (error) {
-      toast.show({ message: errorMessage(error) });
+      toast.show({
+        message: errorMessage(error, t("Failed to export JSON layout.")),
+      });
     }
   };
+
+  const extractedTables = Array.isArray(layout?.extractedMetadata?.tables)
+    ? layout.extractedMetadata.tables
+    : [];
+  const extractedMeasures = Array.isArray(layout?.extractedMetadata?.measures)
+    ? layout.extractedMetadata.measures
+    : [];
 
   return (
     <Screen
@@ -183,6 +255,17 @@ export default function ReportScreen() {
       refreshing={docs.isRefetching}
       onRefresh={() => void docs.refetch()}
     >
+      {docs.error ? (
+        <ErrorBox
+          message={errorMessage(
+            docs.error,
+            t("Failed to load TMDL documents."),
+          )}
+          retryLabel={t("Retry")}
+          onRetry={() => void docs.refetch()}
+        />
+      ) : null}
+
       <Card>
         <Field
           label={t("Dashboard or Report Prompt")}
@@ -194,11 +277,11 @@ export default function ReportScreen() {
         <Chips
           label={t("Artifact Type")}
           options={[
-            { value: "dashboard", label: t("Dashboard") },
-            { value: "report", label: t("Report") },
+            { value: "dashboard" as ArtifactType, label: t("Dashboard") },
+            { value: "report" as ArtifactType, label: t("Report") },
           ]}
           value={artifactType}
-          onChange={setArtifactType}
+          onChange={(next) => setArtifactType(next as ArtifactType)}
         />
         <Field
           label={t("Report / Dashboard Name")}
@@ -212,6 +295,7 @@ export default function ReportScreen() {
           value={semanticModelId}
           onChangeText={setSemanticModelId}
           placeholder="model-id"
+          autoCapitalize="none"
           autoCorrect={false}
           mono
         />
@@ -230,6 +314,7 @@ export default function ReportScreen() {
           label={t("TMDL file name")}
           value={fileName}
           onChangeText={setFileName}
+          autoCapitalize="none"
           autoCorrect={false}
           mono
         />
@@ -239,6 +324,7 @@ export default function ReportScreen() {
           onChangeText={setTmdlContent}
           area
           mono
+          autoCapitalize="none"
           autoCorrect={false}
         />
         <View className="flex-row flex-wrap gap-stack">
@@ -272,13 +358,15 @@ export default function ReportScreen() {
 
       {generate.error ? (
         <Banner tone="error">
-          {errorMessage(generate.error, "Failed to generate report layout.")}
+          {errorMessage(generate.error, t("Failed to generate report layout."))}
         </Banner>
       ) : null}
+
       <Btn
         label={t("Generate Fabric Layout")}
         icon={icons.sparkles}
         loading={generate.isPending}
+        disabled={!orgId || !prompt.trim() || generate.isPending}
         onPress={() => generate.mutate()}
       />
 
@@ -305,7 +393,7 @@ export default function ReportScreen() {
                     ? t("Show Visual Inspector")
                     : t("Show JSON Definition")
                 }
-                onPress={() => setShowJson(!showJson)}
+                onPress={() => setShowJson((prev) => !prev)}
               />
               <Btn
                 small
@@ -318,44 +406,44 @@ export default function ReportScreen() {
           </Card>
 
           <View className="flex-row flex-wrap gap-item">
-            <StatTile
-              label={t("Pages Generated")}
-              value={layout.pages.length}
-            />
+            <StatTile label={t("Pages Generated")} value={pages.length} />
             <StatTile
               label={t("Tables Parsed")}
-              value={layout.extractedMetadata.tables.length}
+              value={extractedTables.length}
             />
             <StatTile
               label={t("Measures Parsed")}
-              value={layout.extractedMetadata.measures.length}
+              value={extractedMeasures.length}
             />
-            <StatTile label={t("Bookmarks")} value={layout.bookmarks.length} />
+            <StatTile label={t("Bookmarks")} value={bookmarks.length} />
           </View>
 
           {showJson ? (
             <CodeBlock maxHeight={480}>{pretty(layout)}</CodeBlock>
           ) : (
             <>
-              {layout.pages.length > 1 ? (
+              {pages.length > 1 ? (
                 <Chips
                   label={t("Pages")}
-                  options={layout.pages.map((item, index) => ({
+                  options={pages.map((item, index) => ({
                     value: String(index),
                     label: item.displayName || item.name,
                   }))}
-                  value={String(pageIndex)}
+                  value={String(safePageIndex)}
                   onChange={(value) => setPageIndex(Number(value))}
                 />
               ) : null}
+
               {page ? (
                 <Card>
                   <SectionTitle
-                    detail={`${page.width} × ${page.height} · ${page.visualContainers.length} ${t("Visuals").toLowerCase()}`}
+                    detail={`${page.width} × ${page.height} · ${
+                      page.visualContainers?.length ?? 0
+                    } ${t("Visuals").toLowerCase()}`}
                   >
                     {page.displayName || page.name}
                   </SectionTitle>
-                  {page.visualContainers.map((container) => (
+                  {(page.visualContainers ?? []).map((container) => (
                     <View
                       key={container.name}
                       className="gap-inline rounded-control border-hairline border-border p-[12px]"
@@ -377,7 +465,8 @@ export default function ReportScreen() {
                         value={`${container.position.x}, ${container.position.y} · ${container.position.width} × ${container.position.height}`}
                         mono
                       />
-                      {container.visual.queryBindings.measures.length > 0 ? (
+                      {(container.visual.queryBindings?.measures?.length ?? 0) >
+                      0 ? (
                         <KeyValue
                           label={t("Measures")}
                           value={bindingText(
@@ -386,7 +475,8 @@ export default function ReportScreen() {
                           mono
                         />
                       ) : null}
-                      {container.visual.queryBindings.categories.length > 0 ? (
+                      {(container.visual.queryBindings?.categories?.length ??
+                        0) > 0 ? (
                         <KeyValue
                           label={t("Categories")}
                           value={bindingText(
@@ -399,10 +489,11 @@ export default function ReportScreen() {
                   ))}
                 </Card>
               ) : null}
-              {layout.bookmarks.length > 0 ? (
+
+              {bookmarks.length > 0 ? (
                 <Card>
                   <SectionTitle>{t("Fabric Bookmarks")}</SectionTitle>
-                  {layout.bookmarks.map((bookmark) => (
+                  {bookmarks.map((bookmark) => (
                     <KeyValue
                       key={bookmark.name}
                       label={bookmark.displayName || bookmark.name}

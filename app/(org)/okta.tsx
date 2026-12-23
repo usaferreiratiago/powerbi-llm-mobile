@@ -3,27 +3,28 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    CodeBlock,
-    Field,
-    formatDate,
-    icons,
-    KeyValue,
-    pretty,
-    Screen,
-    SectionTitle,
-    SkeletonRows,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  CodeBlock,
+  ErrorBox,
+  Field,
+  formatDate,
+  icons,
+  KeyValue,
+  pretty,
+  Screen,
+  SectionTitle,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
 import { qk } from "@/lib/api";
 import { enc, errorMessage, http, orgPath } from "@/lib/http";
@@ -63,24 +64,58 @@ const EMPTY = {
   redirectUri: "",
   scopes: "openid profile email",
 };
+
 const CALLBACK_KEYS = ["code", "state", "error", "error_description"] as const;
+
+function isValidHttpsOrHttpUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeScopes(raw: string): string {
+  const parts = raw
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const unique = Array.from(new Set(parts));
+  if (!unique.includes("openid")) unique.unshift("openid");
+  return unique.join(" ");
+}
 
 export default function OktaScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const { orgId, organization } = useOrg();
+  const { orgId, organization, canAdmin } = useOrg();
   const { token } = useSession();
+
+  const configQueryKey = useMemo(
+    () => qk.feature(orgId, "/okta/config"),
+    [orgId],
+  );
 
   const config = useOrgQuery<OktaConfig>(orgId, "/okta/config");
   const form = useForm(EMPTY);
   const { setValues } = form;
+
   const [isActive, setIsActive] = useState(true);
   const [authorizationUrl, setAuthorizationUrl] = useState<string | null>(null);
   const [callbackResult, setCallbackResult] = useState<OktaCallback | null>(
     null,
   );
   const [notice, setNotice] = useState<Notice | null>(null);
+
+  useEffect(() => {
+    setAuthorizationUrl(null);
+    setCallbackResult(null);
+    setNotice(null);
+  }, [orgId]);
 
   useEffect(() => {
     const data = config.data;
@@ -92,25 +127,48 @@ export default function OktaScreen() {
       redirectUri: data.redirectUri ?? "",
       scopes: data.scopes || "openid profile email",
     });
-    setIsActive(data.isActive);
+    setIsActive(Boolean(data.isActive));
   }, [config.data, setValues]);
 
   const v = form.values;
+  const issuerValid = isValidHttpsOrHttpUrl(v.issuer);
+  const redirectValid =
+    !v.redirectUri.trim() || isValidHttpsOrHttpUrl(v.redirectUri);
+  const canSave =
+    Boolean(canAdmin) &&
+    issuerValid &&
+    Boolean(v.clientId.trim()) &&
+    redirectValid;
 
   const save = useMutation({
-    mutationFn: () =>
-      http<OktaConfig>("PUT", `${orgPath(orgId)}/okta/config`, {
-        issuer: v.issuer.trim(),
+    mutationFn: () => {
+      if (!issuerValid) {
+        throw new Error(t("Enter a valid Okta Issuer URL."));
+      }
+      if (!redirectValid) {
+        throw new Error(t("Enter a valid Redirect URI."));
+      }
+      const normalizedScopes = normalizeScopes(v.scopes);
+      return http<OktaConfig>("PUT", `${orgPath(orgId)}/okta/config`, {
+        issuer: v.issuer.trim().replace(/\/+$/, ""),
         clientId: v.clientId.trim(),
         ...(v.clientSecret.trim()
           ? { clientSecret: v.clientSecret.trim() }
           : {}),
-        redirectUri: v.redirectUri.trim(),
-        scopes: v.scopes.trim(),
+        redirectUri: v.redirectUri.trim() || null,
+        scopes: normalizedScopes,
         isActive,
-      }),
+      });
+    },
     onSuccess: (updated) => {
-      queryClient.setQueryData(qk.feature(orgId, "/okta/config"), updated);
+      queryClient.setQueryData(configQueryKey, updated);
+      setValues({
+        issuer: updated.issuer ?? "",
+        clientId: updated.clientId ?? "",
+        clientSecret: "",
+        redirectUri: updated.redirectUri ?? "",
+        scopes: updated.scopes || "openid profile email",
+      });
       setNotice({
         tone: "success",
         text: t("Organization Okta configuration saved."),
@@ -119,24 +177,43 @@ export default function OktaScreen() {
     onError: (error) =>
       setNotice({
         tone: "error",
-        text: errorMessage(error, "Unable to save organization Okta settings."),
+        text: errorMessage(
+          error,
+          t("Unable to save organization Okta settings."),
+        ),
       }),
   });
 
   const flow = useMutation({
     mutationFn: async ({ mode, open }: { mode: FlowMode; open: boolean }) => {
       setNotice(null);
-      const params = [
-        `mode=${mode}`,
-        `organizationId=${enc(orgId)}`,
-        ...(v.issuer.trim() ? [`issuer=${enc(v.issuer.trim())}`] : []),
-      ].join("&");
+      if (mode === "link" && !token) {
+        throw new Error(t("Sign in first to link an Okta account."));
+      }
+
+      const params = new URLSearchParams();
+      params.set("mode", mode);
+      params.set("organizationId", orgId);
+      if (v.issuer.trim()) {
+        params.set("issuer", v.issuer.trim().replace(/\/+$/, ""));
+      }
+
       const data = await http<{ authorizationUrl: string }>(
         "GET",
-        `/auth/okta/${mode}?${params}`,
+        `/auth/okta/${mode}?${params.toString()}`,
         undefined,
         { auth: mode === "link" },
       );
+
+      if (
+        !data?.authorizationUrl ||
+        !isValidHttpsOrHttpUrl(data.authorizationUrl)
+      ) {
+        throw new Error(
+          t("Invalid Okta authorization URL returned by server."),
+        );
+      }
+
       setAuthorizationUrl(data.authorizationUrl);
       if (!open) {
         setNotice({
@@ -145,28 +222,58 @@ export default function OktaScreen() {
         });
         return;
       }
+
+      const redirectUrl = Linking.createURL("/");
       const result = await WebBrowser.openAuthSessionAsync(
         data.authorizationUrl,
-        Linking.createURL("/"),
+        redirectUrl,
       );
-      if (result.type !== "success") return;
+
+      if (result.type === "cancel" || result.type === "dismiss") {
+        setNotice({
+          tone: "info",
+          text: t("Okta sign-in was cancelled."),
+        });
+        return;
+      }
+      if (result.type !== "success" || !result.url) {
+        throw new Error(t("Okta authentication did not complete."));
+      }
+
       const query = Linking.parse(result.url).queryParams ?? {};
+      const oauthError =
+        typeof query.error === "string" && query.error ? query.error : null;
+      if (oauthError) {
+        const desc =
+          typeof query.error_description === "string" && query.error_description
+            ? `: ${query.error_description}`
+            : "";
+        throw new Error(`${oauthError}${desc}`);
+      }
+
       const parts = CALLBACK_KEYS.flatMap((key) => {
         const value = query[key];
         return typeof value === "string" && value
           ? [`${key}=${enc(value)}`]
           : [];
       });
-      if (parts.length === 0) return;
+      if (parts.length === 0) {
+        throw new Error(
+          t("Okta callback returned no authorization parameters."),
+        );
+      }
+
       const callback = await http<OktaCallback>(
         "GET",
         `/auth/okta/callback?${parts.join("&")}`,
       );
       setCallbackResult(callback);
+
       if (callback.accessToken) {
         session.setToken(callback.accessToken);
         void queryClient.invalidateQueries({ queryKey: qk.me });
       }
+
       setNotice({
         tone: "success",
         text: callback.linked
@@ -177,7 +284,7 @@ export default function OktaScreen() {
     onError: (error) =>
       setNotice({
         tone: "error",
-        text: errorMessage(error, "Unable to initiate Okta authentication."),
+        text: errorMessage(error, t("Unable to initiate Okta authentication.")),
       }),
   });
 
@@ -185,6 +292,7 @@ export default function OktaScreen() {
     flow.isPending &&
     flow.variables?.mode === mode &&
     flow.variables.open === open;
+
   const data = config.data;
 
   return (
@@ -196,6 +304,13 @@ export default function OktaScreen() {
     >
       {notice ? <Banner tone={notice.tone}>{notice.text}</Banner> : null}
       {config.isLoading ? <SkeletonRows rows={2} /> : null}
+      {config.error ? (
+        <ErrorBox
+          message={errorMessage(config.error)}
+          retryLabel={t("Retry")}
+          onRetry={() => void config.refetch()}
+        />
+      ) : null}
 
       <Card>
         <KeyValue
@@ -229,20 +344,35 @@ export default function OktaScreen() {
 
       <Card>
         <SectionTitle>{t("Organization Okta Configuration")}</SectionTitle>
+        {!canAdmin ? (
+          <Banner tone="info">
+            {t("Only admins and owners can modify Okta SSO settings.")}
+          </Banner>
+        ) : null}
         <Field
           label={t("Okta Issuer URL")}
           value={v.issuer}
-          onChangeText={form.set("issuer")}
+          onChangeText={(text) => {
+            setNotice(null);
+            form.set("issuer")(text);
+          }}
+          editable={Boolean(canAdmin)}
           placeholder="https://your-org.okta.com/oauth2/default"
           keyboardType="url"
+          autoCapitalize="none"
           autoCorrect={false}
           mono
         />
         <Field
           label={t("Okta Client ID")}
           value={v.clientId}
-          onChangeText={form.set("clientId")}
+          onChangeText={(text) => {
+            setNotice(null);
+            form.set("clientId")(text);
+          }}
+          editable={Boolean(canAdmin)}
           placeholder="0oa1234567890abcdef"
+          autoCapitalize="none"
           autoCorrect={false}
           mono
         />
@@ -250,7 +380,10 @@ export default function OktaScreen() {
           label={t("Okta Client Secret")}
           value={v.clientSecret}
           onChangeText={form.set("clientSecret")}
+          editable={Boolean(canAdmin)}
           secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
           mono
           placeholder={
             data?.hasClientSecret
@@ -261,8 +394,13 @@ export default function OktaScreen() {
         <Field
           label={t("Redirect URI")}
           value={v.redirectUri}
-          onChangeText={form.set("redirectUri")}
+          onChangeText={(text) => {
+            setNotice(null);
+            form.set("redirectUri")(text);
+          }}
+          editable={Boolean(canAdmin)}
           keyboardType="url"
+          autoCapitalize="none"
           autoCorrect={false}
           mono
         />
@@ -270,21 +408,25 @@ export default function OktaScreen() {
           label={t("OIDC Scopes")}
           value={v.scopes}
           onChangeText={form.set("scopes")}
+          editable={Boolean(canAdmin)}
           placeholder="openid profile email"
+          autoCapitalize="none"
           autoCorrect={false}
           mono
         />
         <Toggle
           label={t("Okta SSO active for this organization")}
           value={isActive}
-          onChange={setIsActive}
+          onChange={canAdmin ? setIsActive : () => undefined}
         />
-        <Btn
-          label={t("Save Okta Configuration")}
-          loading={save.isPending}
-          disabled={!v.issuer.trim() || !v.clientId.trim()}
-          onPress={() => save.mutate()}
-        />
+        {canAdmin ? (
+          <Btn
+            label={t("Save Okta Configuration")}
+            loading={save.isPending}
+            disabled={!canSave}
+            onPress={() => save.mutate()}
+          />
+        ) : null}
       </Card>
 
       <Card>
@@ -321,9 +463,11 @@ export default function OktaScreen() {
               label={t("Copy")}
               icon={icons.copy}
               onPress={() =>
-                void Clipboard.setStringAsync(authorizationUrl).then(() =>
-                  toast.show({ message: t("Copied") }),
-                )
+                void Clipboard.setStringAsync(authorizationUrl)
+                  .then(() => toast.show({ message: t("Copied") }))
+                  .catch(() =>
+                    toast.show({ message: t("Unable to copy URL.") }),
+                  )
               }
             />
           </>

@@ -8,23 +8,23 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Badge,
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    Field,
-    formatDate,
-    icons,
-    Screen,
-    SelectField,
-    Sheet,
-    SkeletonRows,
-    StatusBadge,
+  Badge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  Field,
+  formatDate,
+  icons,
+  Screen,
+  SelectField,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
 import { api, qk } from "@/lib/api";
 import { pickTextFile, saveAndShare } from "@/lib/files";
@@ -66,6 +66,23 @@ KPIs & Metrics,What is the year-over-year net revenue growth rate?,Compare curre
 Operations & Trends,Which product categories have the highest return rate?,Rank categories by return ratio over total orders,FactOrders|DimProduct,ReturnRate,"operations,returns",MEDIUM
 `;
 
+function toStringArray(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return splitList(raw);
+  }
+  return [];
+}
+
+function normalizePriority(raw: unknown): Priority {
+  const upper = String(raw ?? "MEDIUM").toUpperCase();
+  return PRIORITIES.includes(upper as Priority)
+    ? (upper as Priority)
+    : "MEDIUM";
+}
+
 export default function GoldenQuestionsScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -73,13 +90,21 @@ export default function GoldenQuestionsScreen() {
   const { orgId, canEdit } = useOrg();
   const base = `${orgPath(orgId)}/golden-questions`;
 
+  const questionsQueryKey = useMemo(
+    () => qk.feature(orgId, "/golden-questions"),
+    [orgId],
+  );
+
   const questions = useOrgQuery<GoldenQuestion[]>(orgId, "/golden-questions", {
     select: (raw) => asList<GoldenQuestion>(raw),
   });
+
   const models = useQuery({
     queryKey: qk.models(orgId, 1),
     queryFn: () => api.models(orgId, 1, 100),
-    enabled: !!orgId,
+    enabled: Boolean(orgId),
+    staleTime: 30_000,
+    retry: 1,
   });
 
   const [search, setSearch] = useState("");
@@ -95,32 +120,43 @@ export default function GoldenQuestionsScreen() {
   const [evalOpen, setEvalOpen] = useState(false);
   const [useAi, setUseAi] = useState(true);
   const [additionalContext, setAdditionalContext] = useState("");
+
   const form = useForm(EMPTY);
   const { setValues } = form;
+
+  useEffect(() => {
+    setSearch("");
+    setPage(1);
+    setEditing(null);
+    setOpen(false);
+    setImportOpen(false);
+    setEvalOpen(false);
+    setCsvText("");
+  }, [orgId]);
 
   useEffect(() => {
     if (!open) return;
     setValues(
       editing
         ? {
-            category: editing.category,
+            category: editing.category || "General",
             question: editing.question,
             expectedAnswerHint: editing.expectedAnswerHint ?? "",
-            targetTables: editing.targetTables.join(", "),
-            targetMeasures: editing.targetMeasures.join(", "),
-            tags: editing.tags.join(", "),
+            targetTables: toStringArray(editing.targetTables).join(", "),
+            targetMeasures: toStringArray(editing.targetMeasures).join(", "),
+            tags: toStringArray(editing.tags).join(", "),
           }
         : EMPTY,
     );
-    setPriority(editing?.priority ?? "MEDIUM");
+    setPriority(normalizePriority(editing?.priority));
     setSemanticModelId(editing?.semanticModelId ?? "");
     setIsActive(editing?.isActive ?? true);
   }, [open, editing, setValues]);
 
-  const refresh = () =>
-    void queryClient.invalidateQueries({
-      queryKey: qk.feature(orgId, "/golden-questions"),
-    });
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: questionsQueryKey });
+  };
+
   const v = form.values;
 
   const save = useMutation({
@@ -179,13 +215,13 @@ export default function GoldenQuestionsScreen() {
   const importCsv = useMutation({
     mutationFn: () =>
       http<{ importedCount: number }>("POST", `${base}/import-csv`, {
-        csvContent: csvText,
+        csvContent: csvText.trim(),
       }),
     onSuccess: (result) => {
       refresh();
       toast.show({
         message: t("Imported {{count}} golden question(s) from CSV.", {
-          count: result.importedCount,
+          count: result?.importedCount ?? 0,
         }),
       });
       setImportOpen(false);
@@ -204,33 +240,51 @@ export default function GoldenQuestionsScreen() {
     if (confirmed) remove.mutate(item);
   };
 
+  const normalizedSearch = search.trim().toLowerCase();
+
   const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const items = questions.data ?? [];
-    if (!needle) return items;
-    return items.filter((item) =>
-      [item.question, item.category, ...item.tags].some((value) =>
-        value.toLowerCase().includes(needle),
-      ),
-    );
-  }, [questions.data, search]);
+    const items = Array.isArray(questions.data) ? questions.data : [];
+    if (!normalizedSearch) return items;
+    return items.filter((item) => {
+      const tags = toStringArray(item.tags);
+      return [
+        item.question,
+        item.category,
+        item.expectedAnswerHint ?? "",
+        ...tags,
+      ].some((value) => value.toLowerCase().includes(normalizedSearch));
+    });
+  }, [questions.data, normalizedSearch]);
 
   const size = Number(pageSize);
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const safePage = Math.min(page, pages);
   const visible = filtered.slice((safePage - 1) * size, safePage * size);
-  const modelOptions = [
-    { value: "", label: t("None") },
-    ...(models.data?.items ?? []).map((model) => ({
-      value: model.id,
-      label: model.name,
-    })),
-  ];
+
+  const modelOptions = useMemo(
+    () => [
+      { value: "", label: t("None") },
+      ...(models.data?.items ?? []).map((model) => ({
+        value: model.id,
+        label: model.name,
+      })),
+    ],
+    [models.data?.items, t],
+  );
 
   const startCreate = () => {
     setEditing(null);
+    save.reset();
     setOpen(true);
   };
+
+  const startEdit = (item: GoldenQuestion) => {
+    setEditing(item);
+    save.reset();
+    setOpen(true);
+  };
+
+  const totalCount = Array.isArray(questions.data) ? questions.data.length : 0;
 
   return (
     <>
@@ -250,7 +304,10 @@ export default function GoldenQuestionsScreen() {
                 {
                   icon: icons.upload,
                   label: t("Import CSV"),
-                  onPress: () => setImportOpen(true),
+                  onPress: () => {
+                    importCsv.reset();
+                    setImportOpen(true);
+                  },
                 },
                 {
                   icon: icons.plus,
@@ -265,86 +322,114 @@ export default function GoldenQuestionsScreen() {
         list={{
           data: visible,
           keyExtractor: (item) => item.id,
-          renderItem: (item) => (
-            <Card>
-              <View className="flex-row flex-wrap items-center gap-stack">
-                <Badge label={item.category} tone="info" />
-                <StatusBadge status={item.priority} label={t(item.priority)} />
-                {!item.isActive ? <Badge label={t("Inactive")} /> : null}
-              </View>
-              <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                {item.question}
-              </Text>
-              {item.expectedAnswerHint ? (
-                <Body muted>{item.expectedAnswerHint}</Body>
-              ) : null}
-              {item.targetTables.length || item.targetMeasures.length ? (
-                <Text className="font-mono text-[12px] leading-[18px] text-muted-foreground">
-                  {[...item.targetTables, ...item.targetMeasures].join(" · ")}
+          renderItem: (item) => {
+            const itemPriority = normalizePriority(item.priority);
+            const targetTables = toStringArray(item.targetTables);
+            const targetMeasures = toStringArray(item.targetMeasures);
+            const tags = toStringArray(item.tags);
+
+            return (
+              <Card>
+                <View className="flex-row flex-wrap items-center gap-stack">
+                  <Badge label={item.category} tone="info" />
+                  <StatusBadge status={itemPriority} label={t(itemPriority)} />
+                  {!item.isActive ? <Badge label={t("Inactive")} /> : null}
+                </View>
+                <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
+                  {item.question}
                 </Text>
-              ) : null}
-              {item.tags.length ? (
+                {item.expectedAnswerHint ? (
+                  <Body muted>{item.expectedAnswerHint}</Body>
+                ) : null}
+                {targetTables.length || targetMeasures.length ? (
+                  <Text className="font-mono text-[12px] leading-[18px] text-muted-foreground">
+                    {[...targetTables, ...targetMeasures].join(" · ")}
+                  </Text>
+                ) : null}
+                {tags.length ? (
+                  <View className="flex-row flex-wrap gap-stack">
+                    {tags.map((tag) => (
+                      <Badge key={tag} label={tag} />
+                    ))}
+                  </View>
+                ) : null}
+                {item.lastAiAnswer ? (
+                  <View className="gap-inline rounded-control bg-muted p-[12px]">
+                    <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
+                      {t("Last AI answer")}
+                      {item.lastAiProvider ? ` · ${item.lastAiProvider}` : ""}
+                      {item.lastAiEvaluatedAt
+                        ? ` · ${formatDate(item.lastAiEvaluatedAt, i18n.language)}`
+                        : ""}
+                    </Text>
+                    <Text
+                      selectable
+                      className="font-body text-[14px] leading-[20px] text-foreground"
+                    >
+                      {item.lastAiAnswer}
+                    </Text>
+                  </View>
+                ) : null}
                 <View className="flex-row flex-wrap gap-stack">
-                  {item.tags.map((tag) => (
-                    <Badge key={tag} label={tag} />
-                  ))}
-                </View>
-              ) : null}
-              {item.lastAiAnswer ? (
-                <View className="gap-inline rounded-control bg-muted p-[12px]">
-                  <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
-                    {t("Last AI answer")}
-                    {item.lastAiProvider
-                      ? ` · ${item.lastAiProvider}`
-                      : ""} ·{" "}
-                    {formatDate(item.lastAiEvaluatedAt, i18n.language)}
-                  </Text>
-                  <Text
-                    selectable
-                    className="font-body text-[14px] leading-[20px] text-foreground"
-                  >
-                    {item.lastAiAnswer}
-                  </Text>
-                </View>
-              ) : null}
-              <View className="flex-row flex-wrap gap-stack">
-                <Btn
-                  small
-                  variant="secondary"
-                  label={t("Evaluate")}
-                  icon={icons.play}
-                  loading={
-                    evaluate.isPending && evaluate.variables?.id === item.id
-                  }
-                  onPress={() => evaluate.mutate(item)}
-                />
-                {canEdit ? (
                   <Btn
                     small
                     variant="secondary"
-                    label={t("Edit")}
-                    icon={icons.edit}
-                    onPress={() => {
-                      setEditing(item);
-                      setOpen(true);
-                    }}
+                    label={t("Evaluate")}
+                    icon={icons.play}
+                    loading={
+                      evaluate.isPending && evaluate.variables?.id === item.id
+                    }
+                    disabled={evaluate.isPending}
+                    onPress={() => evaluate.mutate(item)}
                   />
-                ) : null}
-                {canEdit ? (
-                  <Btn
-                    small
-                    variant="ghost"
-                    label={t("Delete")}
-                    icon={icons.trash}
-                    onPress={() => void askRemove(item)}
-                  />
-                ) : null}
-              </View>
-            </Card>
-          ),
+                  {canEdit ? (
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Edit")}
+                      icon={icons.edit}
+                      onPress={() => startEdit(item)}
+                    />
+                  ) : null}
+                  {canEdit ? (
+                    <Btn
+                      small
+                      variant="ghost"
+                      label={t("Delete")}
+                      icon={icons.trash}
+                      loading={
+                        remove.isPending && remove.variables?.id === item.id
+                      }
+                      onPress={() => void askRemove(item)}
+                    />
+                  ) : null}
+                </View>
+              </Card>
+            );
+          },
           empty: questions.isLoading ? (
             <SkeletonRows />
-          ) : questions.error ? undefined : (
+          ) : questions.error ? undefined : totalCount > 0 &&
+            filtered.length === 0 ? (
+            <EmptyState
+              icon={icons.star}
+              title={t("No matching questions")}
+              hint={t(
+                'No golden questions matched "{{query}}". Try another search term.',
+                { query: search.trim() },
+              )}
+              action={
+                <Btn
+                  variant="secondary"
+                  label={t("Clear search")}
+                  onPress={() => {
+                    setSearch("");
+                    setPage(1);
+                  }}
+                />
+              }
+            />
+          ) : (
             <EmptyState
               icon={icons.star}
               title={t("No golden questions")}
@@ -370,7 +455,7 @@ export default function GoldenQuestionsScreen() {
                   options={PAGE_SIZES.map((value) => ({ value, label: value }))}
                   value={pageSize}
                   onChange={(value) => {
-                    setPageSize(value);
+                    setPageSize(value as (typeof PAGE_SIZES)[number]);
                     setPage(1);
                   }}
                 />
@@ -381,7 +466,7 @@ export default function GoldenQuestionsScreen() {
                       variant="secondary"
                       label={t("Previous")}
                       disabled={safePage <= 1}
-                      onPress={() => setPage(safePage - 1)}
+                      onPress={() => setPage((p) => Math.max(1, p - 1))}
                     />
                     <Body muted>
                       {t("Page")} {safePage} / {pages}
@@ -391,7 +476,7 @@ export default function GoldenQuestionsScreen() {
                       variant="secondary"
                       label={t("Next")}
                       disabled={safePage >= pages}
-                      onPress={() => setPage(safePage + 1)}
+                      onPress={() => setPage((p) => Math.min(pages, p + 1))}
                     />
                   </View>
                 ) : null}
@@ -413,7 +498,9 @@ export default function GoldenQuestionsScreen() {
             setSearch(value);
             setPage(1);
           }}
+          placeholder={t("Search questions, categories or tags")}
           returnKeyType="search"
+          autoCorrect={false}
         />
       </Screen>
 
@@ -458,6 +545,7 @@ export default function GoldenQuestionsScreen() {
           value={v.targetTables}
           onChangeText={form.set("targetTables")}
           mono
+          autoCorrect={false}
           hint={t("Comma-separated")}
         />
         <Field
@@ -465,19 +553,21 @@ export default function GoldenQuestionsScreen() {
           value={v.targetMeasures}
           onChangeText={form.set("targetMeasures")}
           mono
+          autoCorrect={false}
           hint={t("Comma-separated")}
         />
         <Field
           label={t("Tags")}
           value={v.tags}
           onChangeText={form.set("tags")}
+          autoCorrect={false}
           hint={t("Comma-separated")}
         />
         <Chips
           label={t("Priority")}
           options={PRIORITIES.map((value) => ({ value, label: t(value) }))}
           value={priority}
-          onChange={setPriority}
+          onChange={(next) => setPriority(next as Priority)}
         />
         <SelectField
           label={t("Semantic model")}
@@ -511,7 +601,12 @@ export default function GoldenQuestionsScreen() {
           icon={icons.upload}
           onPress={() =>
             void pickTextFile()
-              .then((file) => file && setCsvText(file.text))
+              .then((file) => {
+                if (file) {
+                  setCsvText(file.text);
+                  importCsv.reset();
+                }
+              })
               .catch(() =>
                 toast.show({ message: t("That file could not be read.") }),
               )
@@ -534,7 +629,10 @@ export default function GoldenQuestionsScreen() {
         <Field
           label={t("CSV content")}
           value={csvText}
-          onChangeText={setCsvText}
+          onChangeText={(text) => {
+            setCsvText(text);
+            importCsv.reset();
+          }}
           area
           mono
           autoCorrect={false}
@@ -562,4 +660,6 @@ export default function GoldenQuestionsScreen() {
     </>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}

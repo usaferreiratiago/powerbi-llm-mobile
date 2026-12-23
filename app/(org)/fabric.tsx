@@ -1,6 +1,6 @@
 // Fabric: Microsoft Fabric / Power BI MCP connection, its settings, tools and a raw JSON-RPC console.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
@@ -8,22 +8,22 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Badge,
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    CodeBlock,
-    ErrorBox,
-    Field,
-    icons,
-    KeyValue,
-    pretty,
-    Screen,
-    SectionTitle,
-    Sheet,
-    SkeletonRows,
+  Badge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  CodeBlock,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  pretty,
+  Screen,
+  SectionTitle,
+  Sheet,
+  SkeletonRows,
 } from "@/features/ui";
 import { qk } from "@/lib/api";
 import { errorMessage, http, orgPath } from "@/lib/http";
@@ -68,11 +68,17 @@ interface McpTool {
 }
 
 interface JsonRpcResponse<T = unknown> {
+  jsonrpc?: string;
+  id?: string | number | null;
   result?: T;
   error?: { code: number; message: string; data?: unknown };
 }
 
-const EMPTY = {
+type FabricTab = "tools" | "rpc";
+
+const DEFAULT_MCP_ENDPOINT = "https://api.fabric.microsoft.com/v1/mcp/powerbi";
+
+const EMPTY: Record<string, string> = {
   pbiTenantId: "",
   pbiClientId: "",
   pbiClientSecret: "",
@@ -82,11 +88,11 @@ const EMPTY = {
   entraClientId: "",
   entraClientSecret: "",
   entraRedirectUri: "",
-  mcpEndpoint: "https://api.fabric.microsoft.com/v1/mcp/powerbi",
+  mcpEndpoint: DEFAULT_MCP_ENDPOINT,
 };
 
 const SETTINGS_FIELDS: {
-  key: keyof typeof EMPTY;
+  key: string;
   label: string;
   secret?: boolean;
 }[] = [
@@ -105,15 +111,44 @@ const SETTINGS_FIELDS: {
 function parseJsonObject(
   text: string,
 ): { ok: true; value: Record<string, unknown> } | { ok: false } {
-  if (!text.trim()) return { ok: true, value: {} };
+  const trimmed = text.trim();
+  if (!trimmed) return { ok: true, value: {} };
   try {
-    const value: unknown = JSON.parse(text);
+    const value: unknown = JSON.parse(trimmed);
     return value && typeof value === "object" && !Array.isArray(value)
       ? { ok: true, value: value as Record<string, unknown> }
       : { ok: false };
   } catch {
     return { ok: false };
   }
+}
+
+function normalizeEndpoint(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return DEFAULT_MCP_ENDPOINT;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return DEFAULT_MCP_ENDPOINT;
+    }
+    return parsed.toString().replace(/\/+$/, "");
+  } catch {
+    return DEFAULT_MCP_ENDPOINT;
+  }
+}
+
+function extractToolsFromRpc(
+  response: JsonRpcResponse | null | undefined,
+): McpTool[] {
+  const rawResult = response?.result as Record<string, unknown> | undefined;
+  if (Array.isArray(rawResult?.tools)) {
+    return rawResult.tools as McpTool[];
+  }
+  const nested = rawResult?.result as Record<string, unknown> | undefined;
+  if (Array.isArray(nested?.tools)) {
+    return nested.tools as McpTool[];
+  }
+  return [];
 }
 
 export default function FabricScreen() {
@@ -123,10 +158,19 @@ export default function FabricScreen() {
   const { orgId, canAdmin } = useOrg();
   const base = `${orgPath(orgId)}/fabric`;
 
+  const configQueryKey = useMemo(
+    () => qk.feature(orgId, "/fabric/config"),
+    [orgId],
+  );
+  const statusQueryKey = useMemo(
+    () => qk.feature(orgId, "/fabric/status?probe=true"),
+    [orgId],
+  );
+
   const config = useOrgQuery<FabricConfig>(orgId, "/fabric/config");
   const status = useOrgQuery<FabricStatus>(orgId, "/fabric/status?probe=true");
 
-  const [tab, setTab] = useState<"tools" | "rpc">("tools");
+  const [tab, setTab] = useState<FabricTab>("tools");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [isActive, setIsActive] = useState(true);
   const [workspaceId, setWorkspaceId] = useState("");
@@ -139,8 +183,19 @@ export default function FabricScreen() {
   const [rpcParams, setRpcParams] = useState("{}");
   const [lastResponse, setLastResponse] = useState<unknown>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
   const form = useForm(EMPTY);
   const { setValues } = form;
+
+  useEffect(() => {
+    setWorkspaceId("");
+    setAccessToken("");
+    setTmdlVersion("");
+    setTools(null);
+    setSelectedTool(null);
+    setLastResponse(null);
+    setActionError(null);
+  }, [orgId]);
 
   useEffect(() => {
     const data = config.data;
@@ -154,12 +209,12 @@ export default function FabricScreen() {
       entraTenantId: data.entraTenantId ?? "",
       entraClientId: data.entraClientId ?? "",
       entraRedirectUri: data.entraRedirectUri ?? "",
-      mcpEndpoint: data.mcpEndpoint || EMPTY.mcpEndpoint,
+      mcpEndpoint: data.mcpEndpoint || DEFAULT_MCP_ENDPOINT,
     });
     setIsActive(data.isActive ?? true);
   }, [config.data, settingsOpen, setValues]);
 
-  const context = () => {
+  const buildContext = () => {
     const workspace =
       workspaceId.trim() ||
       config.data?.pbiWorkspaceId ||
@@ -173,28 +228,42 @@ export default function FabricScreen() {
     };
   };
 
-  const handle = (response: JsonRpcResponse) => {
+  const handleRpcResponse = (response: JsonRpcResponse) => {
     setLastResponse(response);
-    setActionError(response?.error ? response.error.message : null);
+    if (response?.error) {
+      setActionError(response.error.message || t("MCP request failed."));
+    } else {
+      setActionError(null);
+    }
   };
 
   const saveConfig = useMutation({
     mutationFn: () => {
-      const body: Record<string, unknown> = { isActive };
-      SETTINGS_FIELDS.forEach(({ key }) => {
-        if (form.values[key].trim()) body[key] = form.values[key].trim();
+      const body: Record<string, unknown> = {
+        isActive,
+        mcpEndpoint: normalizeEndpoint(form.values.mcpEndpoint ?? ""),
+      };
+      SETTINGS_FIELDS.forEach(({ key, secret }) => {
+        if (key === "mcpEndpoint") return;
+        const val = (form.values[key] ?? "").trim();
+        if (secret) {
+          if (val) body[key] = val;
+        } else {
+          body[key] = val || null;
+        }
       });
       return http<FabricConfig>("PUT", `${base}/config`, body);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({
-        queryKey: qk.feature(orgId, "/fabric/config"),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: qk.feature(orgId, "/fabric/status?probe=true"),
-      });
+      void queryClient.invalidateQueries({ queryKey: configQueryKey });
+      void queryClient.invalidateQueries({ queryKey: statusQueryKey });
       toast.show({ message: t("Fabric settings saved") });
       setSettingsOpen(false);
+    },
+    onError: (error) => {
+      toast.show({
+        message: errorMessage(error, t("Unable to save Fabric settings.")),
+      });
     },
   });
 
@@ -203,11 +272,18 @@ export default function FabricScreen() {
       http<JsonRpcResponse<{ tools?: McpTool[] }>>(
         "POST",
         `${base}/mcp/tools/list`,
-        context(),
+        buildContext(),
       ),
     onSuccess: (response) => {
-      handle(response);
-      setTools(response?.result?.tools ?? []);
+      handleRpcResponse(response);
+      const nextTools = extractToolsFromRpc(response);
+      setTools(nextTools);
+      if (
+        selectedTool &&
+        !nextTools.some((item) => item.name === selectedTool.name)
+      ) {
+        setSelectedTool(null);
+      }
     },
     onError: (error) => setActionError(errorMessage(error)),
   });
@@ -217,9 +293,9 @@ export default function FabricScreen() {
       http<JsonRpcResponse>("POST", `${base}/mcp/tools/call`, {
         toolName: selectedTool?.name,
         arguments: args,
-        ...context(),
+        ...buildContext(),
       }),
-    onSuccess: handle,
+    onSuccess: handleRpcResponse,
     onError: (error) => setActionError(errorMessage(error)),
   });
 
@@ -228,13 +304,18 @@ export default function FabricScreen() {
       http<JsonRpcResponse>("POST", `${base}/mcp/rpc`, {
         method: rpcMethod.trim(),
         params,
-        ...context(),
+        ...buildContext(),
       }),
-    onSuccess: handle,
+    onSuccess: (response) => {
+      handleRpcResponse(response);
+      if (rpcMethod.trim() === "tools/list" && !response?.error) {
+        setTools(extractToolsFromRpc(response));
+      }
+    },
     onError: (error) => setActionError(errorMessage(error)),
   });
 
-  const run = (
+  const runJsonAction = (
     text: string,
     mutate: (value: Record<string, unknown>) => void,
   ) => {
@@ -248,6 +329,9 @@ export default function FabricScreen() {
   };
 
   const s = status.data;
+  const isConfigured = Boolean(
+    s?.hasAccessTokenConfigured || s?.hasDefaultToken || s?.hasServicePrincipal,
+  );
   const yes = (value: boolean | undefined) => (value ? t("Yes") : t("No"));
 
   return (
@@ -261,19 +345,25 @@ export default function FabricScreen() {
           {
             icon: icons.refresh,
             label: t("Refresh"),
-            onPress: () => void status.refetch(),
+            onPress: () => {
+              void status.refetch();
+              void config.refetch();
+            },
           },
           ...(canAdmin
             ? [
                 {
                   icon: { ios: "gearshape", android: "settings" },
                   label: t("Settings"),
-                  onPress: () => setSettingsOpen(true),
+                  onPress: () => {
+                    saveConfig.reset();
+                    setSettingsOpen(true);
+                  },
                 },
               ]
             : []),
         ]}
-        refreshing={status.isRefetching}
+        refreshing={status.isRefetching || config.isRefetching}
         onRefresh={() => {
           void status.refetch();
           void config.refetch();
@@ -287,25 +377,14 @@ export default function FabricScreen() {
             onRetry={() => void status.refetch()}
           />
         ) : null}
+
         {s ? (
           <Card>
             <View className="flex-row items-center justify-between gap-item">
               <SectionTitle>{t("Connection status")}</SectionTitle>
               <Badge
-                label={
-                  s.hasAccessTokenConfigured ||
-                  s.hasDefaultToken ||
-                  s.hasServicePrincipal
-                    ? t("Configured")
-                    : t("Not configured")
-                }
-                tone={
-                  s.hasAccessTokenConfigured ||
-                  s.hasDefaultToken ||
-                  s.hasServicePrincipal
-                    ? "success"
-                    : "warning"
-                }
+                label={isConfigured ? t("Configured") : t("Not configured")}
+                tone={isConfigured ? "success" : "warning"}
               />
             </View>
             <KeyValue label={t("Endpoint")} value={s.endpoint} mono />
@@ -355,6 +434,7 @@ export default function FabricScreen() {
             value={workspaceId}
             onChangeText={setWorkspaceId}
             mono
+            autoCorrect={false}
             placeholder={config.data?.pbiWorkspaceId ?? ""}
           />
           <Field
@@ -363,6 +443,7 @@ export default function FabricScreen() {
             onChangeText={setAccessToken}
             mono
             secureTextEntry
+            autoCorrect={false}
             hint={t("Optional. Used only for this session and never saved.")}
           />
           <Field
@@ -370,6 +451,7 @@ export default function FabricScreen() {
             value={tmdlVersion}
             onChangeText={setTmdlVersion}
             mono
+            autoCorrect={false}
           />
         </Card>
 
@@ -379,7 +461,7 @@ export default function FabricScreen() {
             { value: "rpc", label: t("JSON-RPC") },
           ]}
           value={tab}
-          onChange={setTab}
+          onChange={(next) => setTab(next as FabricTab)}
         />
 
         {tab === "tools" ? (
@@ -438,7 +520,7 @@ export default function FabricScreen() {
                   label={t("Call tool")}
                   icon={icons.play}
                   loading={callTool.isPending}
-                  onPress={() => run(toolArgs, callTool.mutate)}
+                  onPress={() => runJsonAction(toolArgs, callTool.mutate)}
                 />
               </>
             ) : null}
@@ -450,6 +532,7 @@ export default function FabricScreen() {
               value={rpcMethod}
               onChangeText={setRpcMethod}
               mono
+              autoCorrect={false}
             />
             <Field
               label={t("Params (JSON)")}
@@ -464,7 +547,7 @@ export default function FabricScreen() {
               icon={icons.send}
               loading={sendRpc.isPending}
               disabled={!rpcMethod.trim()}
-              onPress={() => run(rpcParams, sendRpc.mutate)}
+              onPress={() => runJsonAction(rpcParams, sendRpc.mutate)}
             />
           </Card>
         )}
@@ -504,7 +587,7 @@ export default function FabricScreen() {
             <Field
               key={key}
               label={t(label)}
-              value={form.values[key]}
+              value={form.values[key] ?? ""}
               onChangeText={form.set(key)}
               mono
               secureTextEntry={secret}
@@ -524,4 +607,6 @@ export default function FabricScreen() {
     </>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}

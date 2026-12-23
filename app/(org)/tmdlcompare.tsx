@@ -1,6 +1,6 @@
 // TMDL Compare: compare original TMDL files against AI-enriched TMDL files and glossary terms.
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, Text, View } from "react-native";
 
@@ -8,19 +8,19 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    KeyValue,
-    Screen,
-    Sheet,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  StatusBadge,
 } from "@/features/ui";
 import { type GlossaryTerm } from "@/lib/api";
 import { asList, errorMessage, http } from "@/lib/http";
@@ -148,6 +148,8 @@ const SAMPLE_ENRICHED_TMDL = `table FactOrders
 const SAMPLE_GLOSSARY_TEXT = `Net Revenue | Total revenue after returns, allowances, and discounts. | Net Sales, Total Revenue
 Customer Churn | Percentage of customers lost over a given period. | Churn Rate`;
 
+const MAX_TMDL_CHARS = 512_000;
+
 function parseGlossaryText(raw: string): GlossaryTermInput[] {
   return raw
     .split(/\r?\n/)
@@ -160,10 +162,14 @@ function parseGlossaryText(raw: string): GlossaryTermInput[] {
       const term = termPart || `Term ${index + 1}`;
       const definition = defPart || `Business definition for ${term}.`;
       const synonyms = synPart
-        ? synPart
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean)
+        ? Array.from(
+            new Set(
+              synPart
+                .split(",")
+                .map((s) => s.trim())
+                .filter(Boolean),
+            ),
+          )
         : [];
       return {
         id: `glossary-${index + 1}`,
@@ -185,6 +191,48 @@ function formatGlossaryTerms(terms: GlossaryTerm[]): string {
     .join("\n");
 }
 
+function normalizeCompareResponse(
+  raw: TmdlCompareResponse,
+): TmdlCompareResponse {
+  const files = Array.isArray(raw.files) ? raw.files : [];
+  return {
+    ...raw,
+    overallHighlights: Array.isArray(raw.overallHighlights)
+      ? raw.overallHighlights
+      : [],
+    glossarySummary: Array.isArray(raw.glossarySummary)
+      ? raw.glossarySummary
+      : [],
+    files: files.map((file) => ({
+      ...file,
+      objects: Array.isArray(file.objects) ? file.objects : [],
+      glossaryAlignments: Array.isArray(file.glossaryAlignments)
+        ? file.glossaryAlignments
+        : [],
+      improvementsSummary: Array.isArray(file.improvementsSummary)
+        ? file.improvementsSummary
+        : [],
+      unifiedDiff: file.unifiedDiff ?? "",
+    })),
+    totals: {
+      filesCompared: Number(raw.totals?.filesCompared ?? files.length),
+      objectsEvaluated: Number(raw.totals?.objectsEvaluated ?? 0),
+      objectsAdded: Number(raw.totals?.objectsAdded ?? 0),
+      objectsImproved: Number(raw.totals?.objectsImproved ?? 0),
+      objectsRemoved: Number(raw.totals?.objectsRemoved ?? 0),
+      objectsUnchanged: Number(raw.totals?.objectsUnchanged ?? 0),
+      descriptionsAddedOrImproved: Number(
+        raw.totals?.descriptionsAddedOrImproved ?? 0,
+      ),
+      glossaryTermsEvaluated: Number(raw.totals?.glossaryTermsEvaluated ?? 0),
+      glossaryTermsMatched: Number(raw.totals?.glossaryTermsMatched ?? 0),
+      glossaryTermsNewlyCovered: Number(
+        raw.totals?.glossaryTermsNewlyCovered ?? 0,
+      ),
+    },
+  };
+}
+
 const INITIAL_FORM = {
   fileName: "tables/FactOrders.tmdl",
   semanticModelId: "",
@@ -199,15 +247,18 @@ export default function TmdlCompareScreen() {
   const { orgId } = useOrg();
 
   const docsQuery = useOrgQuery<TmdlDocRecord[]>(orgId, "/tmdl", {
+    enabled: Boolean(orgId),
     select: (raw) => asList<TmdlDocRecord>(raw),
   });
 
   const glossaryQuery = useOrgQuery<GlossaryTerm[]>(orgId, "/glossary", {
+    enabled: Boolean(orgId),
     select: (raw) => asList<GlossaryTerm>(raw),
   });
 
   const form = useForm(INITIAL_FORM);
-  const { setValues } = form;
+  const setValuesRef = useRef(form.setValues);
+  setValuesRef.current = form.setValues;
   const v = form.values;
 
   const [selectedDocId, setSelectedDocId] = useState("");
@@ -218,18 +269,34 @@ export default function TmdlCompareScreen() {
   const [selectedFileIndex, setSelectedFileIndex] = useState(0);
   const [showUnifiedDiff, setShowUnifiedDiff] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const seededGlossaryOrgRef = useRef<string | null>(null);
 
-  const savedDocs = docsQuery.data ?? [];
+  const savedDocs = useMemo(
+    () => (Array.isArray(docsQuery.data) ? docsQuery.data : []),
+    [docsQuery.data],
+  );
+
+  useEffect(() => {
+    setSelectedDocId("");
+    setIncludeUnchanged(false);
+    setSheetOpen(false);
+    setResult(null);
+    setSelectedFileIndex(0);
+    setErrorMsg(null);
+    seededGlossaryOrgRef.current = null;
+  }, [orgId]);
 
   useEffect(() => {
     const terms = glossaryQuery.data ?? [];
-    if (terms.length > 0) {
-      setValues((prev) => ({
-        ...prev,
-        glossaryText: formatGlossaryTerms(terms),
-      }));
-    }
-  }, [glossaryQuery.data, setValues]);
+    if (!orgId || terms.length === 0) return;
+    if (seededGlossaryOrgRef.current === orgId) return;
+    seededGlossaryOrgRef.current = orgId;
+    const formatted = formatGlossaryTerms(terms);
+    setValuesRef.current((prev) => ({
+      ...prev,
+      glossaryText: formatted,
+    }));
+  }, [orgId, glossaryQuery.data]);
 
   const parsedGlossary = useMemo(
     () => parseGlossaryText(v.glossaryText),
@@ -240,7 +307,7 @@ export default function TmdlCompareScreen() {
     setSelectedDocId(docId);
     const doc = savedDocs.find((d) => d.id === docId);
     if (!doc) return;
-    setValues((prev) => ({
+    setValuesRef.current((prev) => ({
       ...prev,
       fileName: doc.name || "table.tmdl",
       originalContent: doc.rawContent ?? prev.originalContent,
@@ -250,10 +317,19 @@ export default function TmdlCompareScreen() {
 
   const compare = useMutation({
     mutationFn: () => {
+      if (!orgId) {
+        throw new Error(t("Select an organization before comparing."));
+      }
       if (!v.originalContent.trim() && !v.enrichedContent.trim()) {
         throw new Error(
           t("Provide original or enriched TMDL content to compare."),
         );
+      }
+      if (
+        v.originalContent.length > MAX_TMDL_CHARS ||
+        v.enrichedContent.length > MAX_TMDL_CHARS
+      ) {
+        throw new Error(t("TMDL content exceeds the maximum allowed size."));
       }
 
       const normalizedName = v.fileName.trim() || "model.tmdl";
@@ -282,9 +358,10 @@ export default function TmdlCompareScreen() {
       return http<TmdlCompareResponse>("POST", "/tmdl-compare", payload);
     },
     onSuccess: (response) => {
+      const normalized = normalizeCompareResponse(response);
       setErrorMsg(null);
       setSelectedFileIndex(0);
-      setResult(response);
+      setResult(normalized);
       setSheetOpen(false);
       toast.show({ message: t("Comparison completed") });
     },
@@ -295,8 +372,14 @@ export default function TmdlCompareScreen() {
     },
   });
 
-  const activeFile =
-    result?.files[selectedFileIndex] ?? result?.files[0] ?? null;
+  const activeFile = useMemo(() => {
+    if (!result?.files?.length) return null;
+    const safeIdx = Math.min(
+      Math.max(0, selectedFileIndex),
+      result.files.length - 1,
+    );
+    return result.files[safeIdx] ?? null;
+  }, [result, selectedFileIndex]);
 
   const docChipOptions = useMemo(
     () => [
@@ -320,7 +403,10 @@ export default function TmdlCompareScreen() {
           {
             icon: icons.play,
             label: t("Compare TMDL & Glossary"),
-            onPress: () => setSheetOpen(true),
+            onPress: () => {
+              compare.reset();
+              setSheetOpen(true);
+            },
           },
         ]}
         refreshing={docsQuery.isRefetching || glossaryQuery.isRefetching}
@@ -331,49 +417,54 @@ export default function TmdlCompareScreen() {
         list={{
           data: activeFile?.objects ?? [],
           keyExtractor: (item) => item.key,
-          renderItem: (obj) => (
-            <Card>
-              <View className="flex-row items-start justify-between gap-item">
-                <View className="flex-1">
-                  <Text className="font-mono text-[11px] uppercase text-muted-foreground">
-                    {t(obj.kind)}
-                    {obj.parentTable
-                      ? ` · ${t("in {{table}}", { table: obj.parentTable })}`
-                      : ""}
-                  </Text>
-                  <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                    {obj.name}
-                  </Text>
-                </View>
-                <StatusBadge
-                  status={obj.status.toUpperCase()}
-                  label={t(obj.status)}
-                />
-              </View>
-
-              <KeyValue
-                label={t("Original Description")}
-                value={obj.originalDescription ?? t("None")}
-              />
-              <KeyValue
-                label={t("Enriched Description")}
-                value={obj.enrichedDescription ?? t("None")}
-              />
-
-              {obj.highlights.length > 0 ? (
-                <View className="gap-1">
-                  {obj.highlights.map((highlight, idx) => (
-                    <Text
-                      key={idx}
-                      className="text-[12px] leading-[18px] text-muted-foreground"
-                    >
-                      • {highlight}
+          renderItem: (obj) => {
+            const highlights = Array.isArray(obj.highlights)
+              ? obj.highlights
+              : [];
+            return (
+              <Card>
+                <View className="flex-row items-start justify-between gap-item">
+                  <View className="flex-1">
+                    <Text className="font-mono text-[11px] uppercase text-muted-foreground">
+                      {t(obj.kind)}
+                      {obj.parentTable
+                        ? ` · ${t("in {{table}}", { table: obj.parentTable })}`
+                        : ""}
                     </Text>
-                  ))}
+                    <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
+                      {obj.name}
+                    </Text>
+                  </View>
+                  <StatusBadge
+                    status={String(obj.status ?? "").toUpperCase()}
+                    label={t(obj.status)}
+                  />
                 </View>
-              ) : null}
-            </Card>
-          ),
+
+                <KeyValue
+                  label={t("Original Description")}
+                  value={obj.originalDescription ?? t("None")}
+                />
+                <KeyValue
+                  label={t("Enriched Description")}
+                  value={obj.enrichedDescription ?? t("None")}
+                />
+
+                {highlights.length > 0 ? (
+                  <View className="gap-1">
+                    {highlights.map((highlight, idx) => (
+                      <Text
+                        key={`${obj.key}-h-${idx}`}
+                        className="text-[12px] leading-[18px] text-muted-foreground"
+                      >
+                        • {highlight}
+                      </Text>
+                    ))}
+                  </View>
+                ) : null}
+              </Card>
+            );
+          },
           empty: result ? (
             <EmptyState
               icon={icons.key}
@@ -393,7 +484,11 @@ export default function TmdlCompareScreen() {
                 <Btn
                   label={t("Compare TMDL & Glossary")}
                   icon={icons.play}
-                  onPress={() => setSheetOpen(true)}
+                  disabled={!orgId || compare.isPending}
+                  onPress={() => {
+                    compare.reset();
+                    setSheetOpen(true);
+                  }}
                 />
               }
             />
@@ -422,13 +517,17 @@ export default function TmdlCompareScreen() {
               variant="secondary"
               label={t("Edit inputs")}
               icon={icons.edit}
-              onPress={() => setSheetOpen(true)}
+              onPress={() => {
+                compare.reset();
+                setSheetOpen(true);
+              }}
             />
             <Btn
               small
               label={t("Compare TMDL & Glossary")}
               icon={icons.play}
               loading={compare.isPending}
+              disabled={!orgId || compare.isPending}
               onPress={() => compare.mutate()}
             />
           </View>
@@ -461,7 +560,7 @@ export default function TmdlCompareScreen() {
                   {t("Key Improvements")}
                 </Text>
                 {result.overallHighlights.map((item, idx) => (
-                  <Body key={idx} muted>
+                  <Body key={`hl-${idx}`} muted>
                     • {item}
                   </Body>
                 ))}
@@ -473,9 +572,9 @@ export default function TmdlCompareScreen() {
                 <Text className="font-body-semibold text-[14px] text-foreground">
                   {t("Glossary Alignment Summary")}
                 </Text>
-                {result.glossarySummary.map((g) => (
+                {result.glossarySummary.map((g, idx) => (
                   <View
-                    key={g.term}
+                    key={`${g.termId ?? g.term}-${idx}`}
                     className="gap-1 border-t border-border pt-2"
                   >
                     <Text className="font-body-semibold text-[13px] text-foreground">
@@ -496,7 +595,7 @@ export default function TmdlCompareScreen() {
                     <KeyValue
                       label={t("Matched Aliases")}
                       value={
-                        g.matchedAliases.length > 0
+                        g.matchedAliases?.length
                           ? g.matchedAliases.join(", ")
                           : "—"
                       }
@@ -566,6 +665,7 @@ export default function TmdlCompareScreen() {
                 : t("Compare TMDL & Glossary")
             }
             loading={compare.isPending}
+            disabled={!orgId || compare.isPending}
             onPress={() => compare.mutate()}
           />
         }
@@ -591,6 +691,7 @@ export default function TmdlCompareScreen() {
           onChangeText={form.set("fileName")}
           placeholder="tables/FactOrders.tmdl"
           mono
+          autoCapitalize="none"
           autoCorrect={false}
         />
 
@@ -600,6 +701,7 @@ export default function TmdlCompareScreen() {
           onChangeText={form.set("semanticModelId")}
           placeholder={t("model-id")}
           mono
+          autoCapitalize="none"
           autoCorrect={false}
         />
 
@@ -609,6 +711,8 @@ export default function TmdlCompareScreen() {
           onChangeText={form.set("originalContent")}
           multiline
           mono
+          autoCapitalize="none"
+          autoCorrect={false}
         />
 
         <Field
@@ -617,6 +721,8 @@ export default function TmdlCompareScreen() {
           onChangeText={form.set("enrichedContent")}
           multiline
           mono
+          autoCapitalize="none"
+          autoCorrect={false}
         />
 
         <Field
@@ -627,6 +733,8 @@ export default function TmdlCompareScreen() {
           onChangeText={form.set("glossaryText")}
           multiline
           mono
+          autoCapitalize="none"
+          autoCorrect={false}
           hint={t("Term | Definition | Synonym 1, Synonym 2")}
         />
 

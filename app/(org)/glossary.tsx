@@ -6,30 +6,41 @@ import { Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import {
-    Badge,
-    Banner,
-    Body,
-    Btn,
-    Card,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    Screen,
-    Sheet,
-    SkeletonRows,
+  Badge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  Screen,
+  Sheet,
+  SkeletonRows,
 } from "@/features/ui";
 import { api, qk, type GlossaryTerm } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
 import { splitList } from "@/lib/roles";
 import { useOrg } from "@/lib/use-org";
 
+function normalizeSynonyms(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((s) => String(s).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return splitList(raw);
+  }
+  return [];
+}
+
 export default function GlossaryScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
   const { orgId, canEdit } = useOrg();
+
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<GlossaryTerm | null>(null);
   const [open, setOpen] = useState(false);
@@ -40,32 +51,36 @@ export default function GlossaryScreen() {
   const glossary = useQuery({
     queryKey: qk.glossary(orgId),
     queryFn: () => api.glossary(orgId),
-    enabled: !!orgId,
+    enabled: Boolean(orgId),
+    staleTime: 30_000,
+    retry: 1,
   });
 
   useEffect(() => {
     if (!open) return;
     setTerm(editing?.term ?? "");
     setDefinition(editing?.definition ?? "");
-    setSynonyms(editing?.synonyms?.join(", ") ?? "");
+    setSynonyms(normalizeSynonyms(editing?.synonyms).join(", "));
   }, [open, editing]);
 
-  const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const items = glossary.data ?? [];
-    if (!needle) return items;
-    return items.filter(
-      (item) =>
-        item.term.toLowerCase().includes(needle) ||
-        item.definition.toLowerCase().includes(needle) ||
-        item.synonyms?.some((synonym) =>
-          synonym.toLowerCase().includes(needle),
-        ),
-    );
-  }, [glossary.data, search]);
+  const normalizedSearch = search.trim().toLowerCase();
 
-  const refresh = () =>
+  const filtered = useMemo(() => {
+    const items = Array.isArray(glossary.data) ? glossary.data : [];
+    if (!normalizedSearch) return items;
+    return items.filter((item) => {
+      const syns = normalizeSynonyms(item.synonyms);
+      return (
+        item.term.toLowerCase().includes(normalizedSearch) ||
+        item.definition.toLowerCase().includes(normalizedSearch) ||
+        syns.some((synonym) => synonym.toLowerCase().includes(normalizedSearch))
+      );
+    });
+  }, [glossary.data, normalizedSearch]);
+
+  const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: qk.glossary(orgId) });
+  };
 
   const save = useMutation({
     mutationFn: () => {
@@ -107,8 +122,17 @@ export default function GlossaryScreen() {
 
   const startCreate = () => {
     setEditing(null);
+    save.reset();
     setOpen(true);
   };
+
+  const startEdit = (item: GlossaryTerm) => {
+    setEditing(item);
+    save.reset();
+    setOpen(true);
+  };
+
+  const totalCount = Array.isArray(glossary.data) ? glossary.data.length : 0;
 
   return (
     <>
@@ -127,45 +151,63 @@ export default function GlossaryScreen() {
         list={{
           data: filtered,
           keyExtractor: (item) => item.id,
-          renderItem: (item) => (
-            <Card>
-              <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                {item.term}
-              </Text>
-              <Body>{item.definition}</Body>
-              {item.synonyms?.length ? (
-                <View className="flex-row flex-wrap gap-stack">
-                  {item.synonyms.map((synonym) => (
-                    <Badge key={synonym} label={synonym} />
-                  ))}
-                </View>
-              ) : null}
-              {canEdit ? (
-                <View className="flex-row flex-wrap gap-stack">
-                  <Btn
-                    small
-                    variant="secondary"
-                    label={t("Edit")}
-                    icon={icons.edit}
-                    onPress={() => {
-                      setEditing(item);
-                      setOpen(true);
-                    }}
-                  />
-                  <Btn
-                    small
-                    variant="ghost"
-                    label={t("Delete")}
-                    icon={icons.trash}
-                    onPress={() => void askDelete(item)}
-                  />
-                </View>
-              ) : null}
-            </Card>
-          ),
+          renderItem: (item) => {
+            const syns = normalizeSynonyms(item.synonyms);
+            return (
+              <Card>
+                <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
+                  {item.term}
+                </Text>
+                <Body>{item.definition}</Body>
+                {syns.length ? (
+                  <View className="flex-row flex-wrap gap-stack">
+                    {syns.map((synonym) => (
+                      <Badge key={synonym} label={synonym} />
+                    ))}
+                  </View>
+                ) : null}
+                {canEdit ? (
+                  <View className="flex-row flex-wrap gap-stack">
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Edit")}
+                      icon={icons.edit}
+                      onPress={() => startEdit(item)}
+                    />
+                    <Btn
+                      small
+                      variant="ghost"
+                      label={t("Delete")}
+                      icon={icons.trash}
+                      loading={remove.isPending && remove.variables === item.id}
+                      onPress={() => void askDelete(item)}
+                    />
+                  </View>
+                ) : null}
+              </Card>
+            );
+          },
           empty: glossary.isLoading ? (
             <SkeletonRows />
-          ) : glossary.error ? undefined : (
+          ) : glossary.error ? undefined : totalCount > 0 &&
+            filtered.length === 0 ? (
+            <EmptyState
+              icon={icons.book}
+              title={t("No matching terms")}
+              hint={t(
+                'No glossary terms matched "{{query}}". Try another search term.',
+                { query: search.trim() },
+              )}
+              action={
+                <Btn
+                  variant="secondary"
+                  label={t("Clear search")}
+                  onPress={() => setSearch("")}
+                />
+              }
+            />
+          ) : (
             <EmptyState
               icon={icons.book}
               title={t("No glossary terms")}
@@ -198,7 +240,14 @@ export default function GlossaryScreen() {
           onChangeText={setSearch}
           placeholder={t("Search terms, definitions or synonyms")}
           returnKeyType="search"
+          autoCorrect={false}
         />
+        {glossary.data ? (
+          <Body muted>
+            {filtered.length}
+            {normalizedSearch ? `/${totalCount}` : ""} {t("terms")}
+          </Body>
+        ) : null}
       </Screen>
 
       <Sheet

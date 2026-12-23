@@ -1,27 +1,27 @@
 // Chat: ask questions about the organization's TMDL documents, with saved conversations and cited sources.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, TextInput, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import {
-    Badge,
-    Banner,
-    Body,
-    Btn,
-    Chips,
-    confirm,
-    EmptyState,
-    Field,
-    formatDate,
-    Icon,
-    icons,
-    Screen,
-    SelectField,
-    Sheet,
-    SkeletonRows,
+  Badge,
+  Banner,
+  Body,
+  Btn,
+  Chips,
+  confirm,
+  EmptyState,
+  Field,
+  formatDate,
+  Icon,
+  icons,
+  Screen,
+  SelectField,
+  Sheet,
+  SkeletonRows,
 } from "@/features/ui";
 import { api, qk } from "@/lib/api";
 import { asList, enc, errorMessage, http, orgPath } from "@/lib/http";
@@ -32,6 +32,8 @@ import { cn } from "@/lib/utils";
 const CHAT_PROVIDERS = ["auto", "gemini", "claude", "openai"] as const;
 type ChatProvider = (typeof CHAT_PROVIDERS)[number];
 type StatusFilter = "all" | "RAW" | "ENRICHED";
+
+const GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
 const STARTER_QUESTIONS = [
   "Which measures are defined across my TMDL files and what are their DAX expressions?",
@@ -89,6 +91,33 @@ interface Turn {
   sources?: SourceReference[];
 }
 
+interface SessionDetailResponse extends ChatSessionSummary {
+  messages?: StoredMessage[];
+}
+
+function normalizeModelOverride(
+  provider: ChatProvider,
+  rawModel: string,
+): string | undefined {
+  const trimmed = rawModel.trim().replace(/^models\//i, "");
+  if (!trimmed) return undefined;
+  if (provider === "gemini" && trimmed.toLowerCase() === "gemini-2.5-flash") {
+    return GEMINI_DEFAULT_MODEL;
+  }
+  return trimmed;
+}
+
+function normalizeSessionList(raw: unknown): ChatSessionSummary[] {
+  if (Array.isArray(raw)) return raw as ChatSessionSummary[];
+  if (raw && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    if (Array.isArray(obj.items)) return obj.items as ChatSessionSummary[];
+    if (Array.isArray(obj.sessions))
+      return obj.sessions as ChatSessionSummary[];
+  }
+  return asList<ChatSessionSummary>(raw);
+}
+
 export default function ChatScreen() {
   const { t, i18n } = useTranslation();
   const c = useThemeColors();
@@ -113,34 +142,53 @@ export default function ChatScreen() {
   const [renameValue, setRenameValue] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    setActiveSessionId(null);
+    setMessages([]);
+    setSemanticModelId("");
+    setSelectedDocIds([]);
+    setRenaming(null);
+    setRenameValue("");
+    setError(null);
+  }, [orgId]);
+
   const documents = useQuery({
     queryKey: qk.tmdl(orgId),
     queryFn: () => api.tmdlDocuments(orgId),
-    enabled: !!orgId,
+    enabled: Boolean(orgId),
+    staleTime: 30_000,
+    retry: 1,
   });
+
   const models = useQuery({
     queryKey: qk.models(orgId, 1),
     queryFn: () => api.models(orgId, 1, 100),
-    enabled: !!orgId,
+    enabled: Boolean(orgId),
+    staleTime: 30_000,
+    retry: 1,
   });
-  const sessionsKey = qk.feature(
-    orgId,
-    "chat-sessions",
-    onlyMine,
-    semanticModelId,
+
+  const sessionsKey = useMemo(
+    () => qk.feature(orgId, "chat-sessions", onlyMine, semanticModelId),
+    [orgId, onlyMine, semanticModelId],
   );
+
   const sessions = useQuery({
     queryKey: sessionsKey,
     queryFn: async () => {
-      const parts = ["limit=50"];
-      if (onlyMine) parts.push("mine=true");
-      if (semanticModelId)
-        parts.push(`semanticModelId=${enc(semanticModelId)}`);
-      return asList<ChatSessionSummary>(
-        await http<unknown>("GET", `${base}/sessions?${parts.join("&")}`),
+      const params = new URLSearchParams();
+      params.set("limit", "50");
+      if (onlyMine) params.set("mine", "true");
+      if (semanticModelId) params.set("semanticModelId", semanticModelId);
+      const raw = await http<unknown>(
+        "GET",
+        `${base}/sessions?${params.toString()}`,
       );
+      return normalizeSessionList(raw);
     },
-    enabled: !!orgId,
+    enabled: Boolean(orgId),
+    staleTime: 15_000,
+    retry: 1,
   });
 
   const visibleDocs = useMemo(
@@ -159,14 +207,12 @@ export default function ChatScreen() {
 
   const openSession = useMutation({
     mutationFn: (id: string) =>
-      http<ChatSessionSummary & { messages: StoredMessage[] }>(
-        "GET",
-        `${base}/sessions/${enc(id)}`,
-      ),
+      http<SessionDetailResponse>("GET", `${base}/sessions/${enc(id)}`),
     onSuccess: (detail) => {
       setActiveSessionId(detail.id);
+      const stored = Array.isArray(detail.messages) ? detail.messages : [];
       setMessages(
-        detail.messages
+        stored
           .filter(
             (message) =>
               message.role === "user" || message.role === "assistant",
@@ -178,7 +224,7 @@ export default function ChatScreen() {
             timestampUtc: message.createdAt,
             providerUsed: message.providerUsed,
             modelUsed: message.modelUsed,
-            sources: message.sources,
+            sources: Array.isArray(message.sources) ? message.sources : [],
           })),
       );
       setSessionsOpen(false);
@@ -186,7 +232,7 @@ export default function ChatScreen() {
     },
     onError: (failure) =>
       toast.show({
-        message: errorMessage(failure, "Unable to load conversation."),
+        message: errorMessage(failure, t("Unable to load conversation.")),
       }),
   });
 
@@ -208,7 +254,7 @@ export default function ChatScreen() {
     },
     onError: (failure) =>
       toast.show({
-        message: errorMessage(failure, "Unable to rename conversation."),
+        message: errorMessage(failure, t("Unable to rename conversation.")),
       }),
   });
 
@@ -222,7 +268,7 @@ export default function ChatScreen() {
     },
     onError: (failure) =>
       toast.show({
-        message: errorMessage(failure, "Unable to delete conversation."),
+        message: errorMessage(failure, t("Unable to delete conversation.")),
       }),
   });
 
@@ -233,19 +279,26 @@ export default function ChatScreen() {
     }: {
       text: string;
       history: { role: string; content: string }[];
-    }) =>
-      http<ChatResponse>("POST", `${base}/ask`, {
+    }) => {
+      const parsedMaxDocs = Number(maxContextDocs);
+      const clampedMaxDocs = Number.isFinite(parsedMaxDocs)
+        ? Math.max(1, Math.min(50, Math.floor(parsedMaxDocs)))
+        : 8;
+      const resolvedModel = normalizeModelOverride(provider, modelOverride);
+
+      return http<ChatResponse>("POST", `${base}/ask`, {
         question: text,
         provider,
         status: statusFilter,
-        maxContextDocs: Math.max(1, Math.min(50, Number(maxContextDocs) || 8)),
+        maxContextDocs: clampedMaxDocs,
         persist: true,
         ...(activeSessionId ? { sessionId: activeSessionId } : {}),
-        ...(modelOverride.trim() ? { model: modelOverride.trim() } : {}),
+        ...(resolvedModel ? { model: resolvedModel } : {}),
         ...(semanticModelId ? { semanticModelId } : {}),
         ...(selectedDocIds.length ? { documentIds: selectedDocIds } : {}),
         ...(history.length ? { history } : {}),
-      }),
+      });
+    },
     onSuccess: (response) => {
       if (response.sessionId) setActiveSessionId(response.sessionId);
       setMessages((current) => [
@@ -254,16 +307,16 @@ export default function ChatScreen() {
           id: response.assistantMessageId ?? `assistant-${Date.now()}`,
           role: "assistant",
           content: response.answer,
-          timestampUtc: response.generatedAtUtc,
+          timestampUtc: response.generatedAtUtc || new Date().toISOString(),
           providerUsed: response.providerUsed,
           modelUsed: response.modelUsed,
-          sources: response.sources,
+          sources: Array.isArray(response.sources) ? response.sources : [],
         },
       ]);
       void queryClient.invalidateQueries({ queryKey: sessionsKey });
     },
     onError: (failure) =>
-      setError(errorMessage(failure, "Unable to get an answer.")),
+      setError(errorMessage(failure, t("Unable to get an answer."))),
   });
 
   const send = (raw: string) => {
@@ -309,13 +362,16 @@ export default function ChatScreen() {
     [sessions.data],
   );
 
-  const modelOptions = [
-    { value: "", label: t("All models") },
-    ...(models.data?.items ?? []).map((model) => ({
-      value: model.id,
-      label: model.name,
-    })),
-  ];
+  const modelOptions = useMemo(
+    () => [
+      { value: "", label: t("All models") },
+      ...(models.data?.items ?? []).map((model) => ({
+        value: model.id,
+        label: model.name,
+      })),
+    ],
+    [models.data?.items, t],
+  );
 
   return (
     <>
@@ -374,14 +430,14 @@ export default function ChatScreen() {
                   <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
                     {t("Sources")}
                   </Text>
-                  {turn.sources.map((source) => (
+                  {turn.sources.map((source, idx) => (
                     <Text
-                      key={source.documentId}
+                      key={`${source.documentId}-${idx}`}
                       className="font-body text-[13px] leading-[18px] text-muted-foreground"
                     >
                       {source.documentName}
                       {source.tableName ? ` · ${source.tableName}` : ""} ·{" "}
-                      {Math.round(source.relevanceScore * 100) / 100}
+                      {Math.round((source.relevanceScore ?? 0) * 100) / 100}
                     </Text>
                   ))}
                 </View>
@@ -550,13 +606,14 @@ export default function ChatScreen() {
             label: value === "auto" ? t("Auto") : value,
           }))}
           value={provider}
-          onChange={setProvider}
+          onChange={(next) => setProvider(next as ChatProvider)}
         />
         <Field
           label={t("Model override")}
           value={modelOverride}
           onChangeText={setModelOverride}
           mono
+          autoCorrect={false}
           hint={t("Optional")}
         />
         <SelectField
@@ -574,7 +631,7 @@ export default function ChatScreen() {
             { value: "RAW", label: t("Raw") },
           ]}
           value={statusFilter}
-          onChange={setStatusFilter}
+          onChange={(next) => setStatusFilter(next as StatusFilter)}
         />
         <Field
           label={t("Max context documents")}
@@ -631,4 +688,6 @@ export default function ChatScreen() {
     </>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}

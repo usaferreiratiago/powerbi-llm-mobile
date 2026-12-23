@@ -1,35 +1,35 @@
 // TMDL Documents: upload, enrich with AI, sync terms to Glossary, inspect, and delete TMDL files.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as DocumentPicker from "expo-document-picker";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    Pressable,
-    ScrollView,
-    Text,
-    View,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
 } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    Field,
-    formatDate,
-    icons,
-    KeyValue,
-    Screen,
-    SkeletonRows,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  Field,
+  formatDate,
+  icons,
+  KeyValue,
+  Screen,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
 import { qk, type GlossaryTerm } from "@/lib/api";
 import { asList, enc, errorMessage, http } from "@/lib/http";
@@ -72,12 +72,17 @@ const INITIAL_FORM = {
   rawContent: SAMPLE_TMDL,
 };
 
+const MAX_TMDL_CHARS = 512_000;
+
 function isTmdlFileName(name: string): boolean {
-  return name.toLowerCase().endsWith(".tmdl");
+  return name.trim().toLowerCase().endsWith(".tmdl");
 }
 
 function deriveTableName(fileName: string): string {
-  return fileName.replace(/\.tmdl$/i, "").trim();
+  return fileName
+    .replace(/^.*[\\/]/, "")
+    .replace(/\.tmdl$/i, "")
+    .trim();
 }
 
 function normalizeEnrichResponse(
@@ -126,6 +131,8 @@ function SafeSheet({
   footer,
   children,
 }: SafeSheetProps) {
+  const { t } = useTranslation();
+
   if (!visible) return null;
 
   return (
@@ -145,7 +152,7 @@ function SafeSheet({
             <Text className="flex-1 font-body-semibold text-[16px] text-foreground">
               {title}
             </Text>
-            <Btn small variant="ghost" label="Close" onPress={onClose} />
+            <Btn small variant="ghost" label={t("Close")} onPress={onClose} />
           </View>
 
           <ScrollView
@@ -175,7 +182,10 @@ export default function TmdlScreen() {
     select: (raw) => asList<TmdlDocument>(raw),
   });
 
-  const docs = docsQuery.data ?? [];
+  const docs = useMemo(
+    () => (Array.isArray(docsQuery.data) ? docsQuery.data : []),
+    [docsQuery.data],
+  );
 
   const [search, setSearch] = useState("");
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -186,6 +196,14 @@ export default function TmdlScreen() {
   const form = useForm(INITIAL_FORM);
   const { setValues } = form;
   const v = form.values;
+
+  useEffect(() => {
+    setSearch("");
+    setUploadOpen(false);
+    setInspectDoc(null);
+    setLastSyncedTerms([]);
+    setUploadError(null);
+  }, [orgId]);
 
   const filteredDocs = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -226,9 +244,19 @@ export default function TmdlScreen() {
       }
 
       const response = await fetch(asset.uri);
+      if (!response.ok) {
+        setUploadError(t("Unable to read selected file."));
+        return;
+      }
       const text = await response.text();
       if (!text.trim()) {
         setUploadError(t("Selected .tmdl file is empty."));
+        return;
+      }
+      if (text.length > MAX_TMDL_CHARS) {
+        setUploadError(
+          t("Selected .tmdl file exceeds the maximum allowed size."),
+        );
         return;
       }
 
@@ -244,12 +272,18 @@ export default function TmdlScreen() {
 
   const uploadDoc = useMutation({
     mutationFn: () => {
+      if (!orgId) {
+        throw new Error(t("Select an organization before uploading."));
+      }
       const fileName = v.name.trim() || "model.tmdl";
       if (!isTmdlFileName(fileName)) {
         throw new Error(t("Only .tmdl files are supported."));
       }
       if (!v.rawContent.trim()) {
         throw new Error(t("TMDL content is required."));
+      }
+      if (v.rawContent.length > MAX_TMDL_CHARS) {
+        throw new Error(t("TMDL content exceeds the maximum allowed size."));
       }
 
       return http<TmdlDocument>("POST", `/organizations/${enc(orgId)}/tmdl`, {
@@ -274,6 +308,9 @@ export default function TmdlScreen() {
 
   const enrichDoc = useMutation({
     mutationFn: async (doc: TmdlDocument) => {
+      if (!orgId) {
+        throw new Error(t("Select an organization before enriching."));
+      }
       const raw = await http<EnrichTmdlResponse | TmdlDocument>(
         "POST",
         `/organizations/${enc(orgId)}/tmdl/${enc(doc.id)}/enrich`,
@@ -284,9 +321,9 @@ export default function TmdlScreen() {
     onSuccess: ({ document, syncedTerms }) => {
       refreshDocs();
       setLastSyncedTerms(syncedTerms);
-      if (inspectDoc?.id === document.id) {
-        setInspectDoc(document);
-      }
+      setInspectDoc((current) =>
+        current?.id === document.id ? document : current,
+      );
       toast.show({
         message:
           syncedTerms.length > 0
@@ -305,13 +342,18 @@ export default function TmdlScreen() {
   });
 
   const deleteDoc = useMutation({
-    mutationFn: (doc: TmdlDocument) =>
-      http<void>("DELETE", `/organizations/${enc(orgId)}/tmdl/${enc(doc.id)}`),
+    mutationFn: (doc: TmdlDocument) => {
+      if (!orgId) {
+        throw new Error(t("Select an organization before deleting."));
+      }
+      return http<void>(
+        "DELETE",
+        `/organizations/${enc(orgId)}/tmdl/${enc(doc.id)}`,
+      );
+    },
     onSuccess: (_data, doc) => {
       refreshDocs();
-      if (inspectDoc?.id === doc.id) {
-        setInspectDoc(null);
-      }
+      setInspectDoc((current) => (current?.id === doc.id ? null : current));
       toast.show({
         message: t('Deleted "{{name}}".', { name: doc.name }),
       });
@@ -338,6 +380,12 @@ export default function TmdlScreen() {
     }
   };
 
+  const openUploadSheet = () => {
+    uploadDoc.reset();
+    setUploadError(null);
+    setUploadOpen(true);
+  };
+
   return (
     <>
       <Screen<TmdlDocument>
@@ -349,10 +397,7 @@ export default function TmdlScreen() {
           {
             icon: icons.plus,
             label: t("Upload .tmdl"),
-            onPress: () => {
-              setUploadError(null);
-              setUploadOpen(true);
-            },
+            onPress: openUploadSheet,
           },
         ]}
         refreshing={docsQuery.isRefetching}
@@ -402,6 +447,7 @@ export default function TmdlScreen() {
                   loading={
                     enrichDoc.isPending && enrichDoc.variables?.id === doc.id
                   }
+                  disabled={enrichDoc.isPending}
                   onPress={() => enrichDoc.mutate(doc)}
                 />
                 {canAdmin ? (
@@ -413,6 +459,7 @@ export default function TmdlScreen() {
                     loading={
                       deleteDoc.isPending && deleteDoc.variables?.id === doc.id
                     }
+                    disabled={deleteDoc.isPending}
                     onPress={() => void askDelete(doc)}
                   />
                 ) : null}
@@ -432,10 +479,7 @@ export default function TmdlScreen() {
                 <Btn
                   label={t("Upload .tmdl")}
                   icon={icons.plus}
-                  onPress={() => {
-                    setUploadError(null);
-                    setUploadOpen(true);
-                  }}
+                  onPress={openUploadSheet}
                 />
               }
             />
@@ -485,7 +529,7 @@ export default function TmdlScreen() {
           <Btn
             label={t("Upload")}
             loading={uploadDoc.isPending}
-            disabled={!v.name.trim() || !v.rawContent.trim()}
+            disabled={!orgId || !v.name.trim() || !v.rawContent.trim()}
             onPress={() => uploadDoc.mutate()}
           />
         }
@@ -502,7 +546,10 @@ export default function TmdlScreen() {
         <Field
           label={t("File Name (.tmdl)")}
           value={v.name}
-          onChangeText={form.set("name")}
+          onChangeText={(text) => {
+            setUploadError(null);
+            form.set("name")(text);
+          }}
           placeholder="DimCustomer.tmdl"
           mono
           autoCapitalize="none"
@@ -515,15 +562,21 @@ export default function TmdlScreen() {
           onChangeText={form.set("tableName")}
           placeholder="DimCustomer"
           mono
+          autoCapitalize="none"
           autoCorrect={false}
         />
 
         <Field
           label={t("TMDL Content")}
           value={v.rawContent}
-          onChangeText={form.set("rawContent")}
+          onChangeText={(text) => {
+            setUploadError(null);
+            form.set("rawContent")(text);
+          }}
           multiline
           mono
+          autoCapitalize="none"
+          autoCorrect={false}
         />
 
         <Body muted>
@@ -551,6 +604,7 @@ export default function TmdlScreen() {
                   enrichDoc.isPending &&
                   enrichDoc.variables?.id === inspectDoc.id
                 }
+                disabled={enrichDoc.isPending}
                 onPress={() => enrichDoc.mutate(inspectDoc)}
               />
             ) : null}

@@ -8,22 +8,23 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    KeyValue,
-    Screen,
-    Sheet,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  StatusBadge,
 } from "@/features/ui";
 import { qk } from "@/lib/api";
+import { saveAndShare } from "@/lib/files";
 import { asList, enc, errorMessage, http } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
 
@@ -236,6 +237,19 @@ export default function MeasuresImprovedAiScreen() {
   // Exported TMDL preview sheet state
   const [exportedTmdl, setExportedTmdl] = useState<string | null>(null);
 
+  useEffect(() => {
+    setSelectedModelId("");
+    setSelectedMeasureIds([]);
+    setSearch("");
+    setApprovalFilter("all");
+    setEditing(null);
+    initializedEditKeyRef.current = null;
+    setAnalyzerOpen(false);
+    setAnalysisResult(null);
+    setInspectingDiff(null);
+    setExportedTmdl(null);
+  }, [orgId]);
+
   const modelsQuery = useOrgQuery<SemanticModelSummary[]>(orgId, "/models", {
     select: (raw) => asList<SemanticModelSummary>(raw),
   });
@@ -252,6 +266,8 @@ export default function MeasuresImprovedAiScreen() {
   const improvedQuery = useQuery<MeasuresImprovedAiRecord[]>({
     queryKey: ["measures-improved-ai", orgId, selectedModelId],
     enabled: Boolean(orgId),
+    staleTime: 15_000,
+    retry: 1,
     queryFn: async () => {
       const qs = buildImprovedQueryString(orgId, selectedModelId);
       const raw = await http<unknown>("GET", `/measures-improved-ai?${qs}`);
@@ -262,18 +278,30 @@ export default function MeasuresImprovedAiScreen() {
   const manifestQuery = useQuery<McpManifestResponse>({
     queryKey: ["measures-improved-ai", "mcp-manifest"],
     enabled: Boolean(orgId),
+    staleTime: 60_000,
+    retry: 1,
     queryFn: () =>
       http<McpManifestResponse>("GET", "/measures-improved-ai/mcp/manifest"),
   });
 
-  const models = modelsQuery.data ?? [];
-  const sourceMeasures = measuresQuery.data ?? [];
-  const records = improvedQuery.data ?? [];
+  const models = useMemo(
+    () => (Array.isArray(modelsQuery.data) ? modelsQuery.data : []),
+    [modelsQuery.data],
+  );
+  const sourceMeasures = useMemo(
+    () => (Array.isArray(measuresQuery.data) ? measuresQuery.data : []),
+    [measuresQuery.data],
+  );
+  const records = useMemo(
+    () => (Array.isArray(improvedQuery.data) ? improvedQuery.data : []),
+    [improvedQuery.data],
+  );
   const mcpManifest = manifestQuery.data;
   const fallbackModelId = selectedModelId || models[0]?.id || "";
 
   useEffect(() => {
-    if (models.length > 0 && !selectedModelId) {
+    if (!models.length) return;
+    if (!selectedModelId || !models.some((m) => m.id === selectedModelId)) {
       setSelectedModelId(models[0].id);
     }
   }, [models, selectedModelId]);
@@ -349,7 +377,7 @@ export default function MeasuresImprovedAiScreen() {
   const saveRecord = useMutation({
     mutationFn: () => {
       const name = ev.name.trim();
-      const semanticModelId = ev.semanticModelId.trim();
+      const semanticModelId = ev.semanticModelId.trim() || fallbackModelId;
       const expression = ev.expression.trim();
       const synonyms = parseSynonyms(ev.synonyms);
       const gain = Number(ev.improvementPercentage);
@@ -516,6 +544,14 @@ export default function MeasuresImprovedAiScreen() {
       }),
   });
 
+  const shareExportedTmdl = async (content: string) => {
+    try {
+      await saveAndShare("_measure.tmdl", content, "text/plain");
+    } catch {
+      toast.show({ message: t("The file could not be shared.") });
+    }
+  };
+
   const askDelete = async (record: MeasuresImprovedAiRecord) => {
     const confirmed = await confirm({
       title: t("Delete measure"),
@@ -534,6 +570,18 @@ export default function MeasuresImprovedAiScreen() {
     setSelectedMeasureIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
+  };
+
+  const openCreate = () => {
+    saveRecord.reset();
+    initializedEditKeyRef.current = null;
+    setEditing("new");
+  };
+
+  const openEdit = (record: MeasuresImprovedAiRecord) => {
+    saveRecord.reset();
+    initializedEditKeyRef.current = null;
+    setEditing(record);
   };
 
   const closeEditor = () => {
@@ -562,7 +610,7 @@ export default function MeasuresImprovedAiScreen() {
           {
             icon: icons.plus,
             label: t("+ New measure"),
-            onPress: () => setEditing("new"),
+            onPress: openCreate,
           },
         ]}
         refreshing={
@@ -631,7 +679,10 @@ export default function MeasuresImprovedAiScreen() {
                     small
                     variant="secondary"
                     label={item.approved ? t("Revoke") : t("Approve")}
-                    loading={toggleApproval.isPending}
+                    loading={
+                      toggleApproval.isPending &&
+                      toggleApproval.variables?.id === item.id
+                    }
                     onPress={() => toggleApproval.mutate(item)}
                   />
                 ) : null}
@@ -640,7 +691,7 @@ export default function MeasuresImprovedAiScreen() {
                   variant="ghost"
                   label={t("Edit")}
                   icon={icons.edit}
-                  onPress={() => setEditing(item)}
+                  onPress={() => openEdit(item)}
                 />
                 {canAdmin ? (
                   <Btn
@@ -648,6 +699,10 @@ export default function MeasuresImprovedAiScreen() {
                     variant="ghost"
                     label={t("Delete")}
                     icon={icons.trash}
+                    loading={
+                      removeRecord.isPending &&
+                      removeRecord.variables?.id === item.id
+                    }
                     onPress={() => void askDelete(item)}
                   />
                 ) : null}
@@ -683,7 +738,7 @@ export default function MeasuresImprovedAiScreen() {
                 <Btn
                   label={t("+ New measure")}
                   icon={icons.plus}
-                  onPress={() => setEditing("new")}
+                  onPress={openCreate}
                 />
               }
             />
@@ -750,6 +805,7 @@ export default function MeasuresImprovedAiScreen() {
               variant="secondary"
               label={t("Analyze DAX")}
               onPress={() => {
+                analyzeDax.reset();
                 setAnalysisResult(null);
                 setAnalyzerOpen(true);
               }}
@@ -776,6 +832,7 @@ export default function MeasuresImprovedAiScreen() {
             label={t("Search improved measures")}
             value={search}
             onChangeText={setSearch}
+            autoCorrect={false}
             placeholder={t(
               "Search measures, DAX expressions, definitions or synonyms...",
             )}
@@ -788,7 +845,7 @@ export default function MeasuresImprovedAiScreen() {
               { value: "unapproved" as ApprovalFilter, label: t("Unapproved") },
             ]}
             value={approvalFilter}
-            onChange={setApprovalFilter}
+            onChange={(next) => setApprovalFilter(next as ApprovalFilter)}
           />
         </Card>
       </Screen>
@@ -806,7 +863,12 @@ export default function MeasuresImprovedAiScreen() {
           <Btn
             label={editing === "new" ? t("Add measure") : t("Save changes")}
             loading={saveRecord.isPending}
-            disabled={!ev.name.trim() || !ev.expression.trim()}
+            disabled={
+              !ev.name.trim() ||
+              !ev.expression.trim() ||
+              (editing === "new" &&
+                !(ev.semanticModelId.trim() || fallbackModelId))
+            }
             onPress={() => saveRecord.mutate()}
           />
         }
@@ -858,6 +920,7 @@ export default function MeasuresImprovedAiScreen() {
           )}
           multiline
           mono
+          autoCorrect={false}
         />
 
         <Field
@@ -909,6 +972,7 @@ export default function MeasuresImprovedAiScreen() {
           onChangeText={editorForm.set("improvementComparison")}
           multiline
           mono
+          autoCorrect={false}
         />
 
         <Toggle
@@ -955,6 +1019,7 @@ export default function MeasuresImprovedAiScreen() {
           onChangeText={setAnalyzerExpr}
           multiline
           mono
+          autoCorrect={false}
         />
 
         {analysisResult ? (
@@ -981,6 +1046,7 @@ export default function MeasuresImprovedAiScreen() {
               onPress={() => {
                 setAnalyzerOpen(false);
                 setApprovedDraft(false);
+                saveRecord.reset();
                 initializedEditKeyRef.current = null;
                 setEditing("new");
                 setEditorValuesRef.current({
@@ -1033,11 +1099,22 @@ export default function MeasuresImprovedAiScreen() {
         title={t("Export {{file}}", { file: "_measure.tmdl" })}
         onClose={() => setExportedTmdl(null)}
         footer={
-          <Btn
-            variant="secondary"
-            label={t("Close")}
-            onPress={() => setExportedTmdl(null)}
-          />
+          <>
+            <Btn
+              variant="secondary"
+              icon={icons.share}
+              label={t("Share {{file}}", { file: "_measure.tmdl" })}
+              disabled={!exportedTmdl}
+              onPress={() => {
+                if (exportedTmdl) void shareExportedTmdl(exportedTmdl);
+              }}
+            />
+            <Btn
+              variant="secondary"
+              label={t("Close")}
+              onPress={() => setExportedTmdl(null)}
+            />
+          </>
         }
       >
         <ScrollView horizontal className="rounded-md bg-muted p-3">

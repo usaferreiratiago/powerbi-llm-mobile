@@ -1,26 +1,26 @@
 // Members: who belongs to the organization and which role each person holds.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    RoleBadge,
-    Screen,
-    Sheet,
-    SkeletonRows,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  RoleBadge,
+  Screen,
+  Sheet,
+  SkeletonRows,
 } from "@/features/ui";
 import { qk } from "@/lib/api";
 import { asList, enc, errorMessage, http, orgPath } from "@/lib/http";
@@ -39,6 +39,16 @@ interface Member {
 
 type AssignableRole = Exclude<Role, "OWNER">;
 const ASSIGNABLE: AssignableRole[] = ["ADMIN", "EDITOR", "VIEWER"];
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function getMemberEmail(member: Member | null | undefined): string {
+  return (member?.user?.email ?? member?.email ?? "").trim();
+}
+
+function getMemberName(member: Member | null | undefined): string {
+  const displayName = (member?.user?.name ?? member?.name ?? "").trim();
+  return displayName || getMemberEmail(member);
+}
 
 export default function MembersScreen() {
   const { t } = useTranslation();
@@ -52,19 +62,34 @@ export default function MembersScreen() {
   const [name, setName] = useState("");
   const [role, setRole] = useState<AssignableRole>("VIEWER");
   const [roleTarget, setRoleTarget] = useState<Member | null>(null);
+  const [search, setSearch] = useState("");
+
+  const membersQueryKey = useMemo(() => qk.feature(orgId, "/members"), [orgId]);
 
   const members = useOrgQuery<Member[]>(orgId, "/members", {
     select: (raw) => asList<Member>(raw),
   });
-  const refresh = () =>
-    void queryClient.invalidateQueries({
-      queryKey: qk.feature(orgId, "/members"),
-    });
+
+  useEffect(() => {
+    setAdding(false);
+    setRoleTarget(null);
+    setSearch("");
+    setEmail("");
+    setName("");
+    setRole("VIEWER");
+  }, [orgId]);
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: membersQueryKey });
+  };
+
+  const trimmedEmail = email.trim().toLowerCase();
+  const emailValid = EMAIL_REGEX.test(trimmedEmail);
 
   const add = useMutation({
     mutationFn: () =>
       http<Member>("POST", base, {
-        email: email.trim(),
+        email: trimmedEmail,
         ...(name.trim() ? { name: name.trim() } : {}),
         role,
       }),
@@ -74,6 +99,7 @@ export default function MembersScreen() {
       setAdding(false);
       setEmail("");
       setName("");
+      setRole("VIEWER");
     },
   });
 
@@ -84,7 +110,7 @@ export default function MembersScreen() {
       refresh();
       toast.show({
         message: t("Updated role for {{label}} to {{role}}.", {
-          label: member.user?.email ?? member.email ?? t("Member"),
+          label: getMemberEmail(member) || t("Member"),
           role: next,
         }),
       });
@@ -104,14 +130,44 @@ export default function MembersScreen() {
   });
 
   const askRemove = async (member: Member) => {
+    const label = getMemberEmail(member) || getMemberName(member);
     const confirmed = await confirm({
       title: t("Remove member"),
-      message: member.user?.email ?? member.email,
+      message: label,
       confirmLabel: t("Remove"),
       cancelLabel: t("Cancel"),
       destructive: true,
     });
     if (confirmed) remove.mutate(member);
+  };
+
+  const allMembers = useMemo(
+    () => (Array.isArray(members.data) ? members.data : []),
+    [members.data],
+  );
+
+  const normalizedSearch = search.trim().toLowerCase();
+
+  const filteredMembers = useMemo(() => {
+    if (!normalizedSearch) return allMembers;
+    return allMembers.filter((member) => {
+      const memberEmail = getMemberEmail(member).toLowerCase();
+      const memberName = getMemberName(member).toLowerCase();
+      const memberRole = String(member.role ?? "").toLowerCase();
+      return (
+        memberEmail.includes(normalizedSearch) ||
+        memberName.includes(normalizedSearch) ||
+        memberRole.includes(normalizedSearch)
+      );
+    });
+  }, [allMembers, normalizedSearch]);
+
+  const openAddSheet = () => {
+    add.reset();
+    setEmail("");
+    setName("");
+    setRole("VIEWER");
+    setAdding(true);
   };
 
   return (
@@ -127,7 +183,7 @@ export default function MembersScreen() {
                 {
                   icon: icons.plus,
                   label: t("Add member"),
-                  onPress: () => setAdding(true),
+                  onPress: openAddSheet,
                 },
               ]
             : []
@@ -135,21 +191,25 @@ export default function MembersScreen() {
         refreshing={members.isRefetching}
         onRefresh={() => void members.refetch()}
         list={{
-          data: members.data ?? [],
+          data: filteredMembers,
           keyExtractor: (member) => member.id,
           renderItem: (member) => {
-            const memberEmail = member.user?.email ?? member.email ?? "";
+            const memberEmail = getMemberEmail(member);
+            const memberName = getMemberName(member);
             const isSelf =
-              member.userId === me?.id || memberEmail === me?.email;
+              (Boolean(me?.id) && member.userId === me?.id) ||
+              (Boolean(me?.email) &&
+                memberEmail.toLowerCase() === me?.email?.toLowerCase());
             const editable = canAdmin && member.role !== "OWNER" && !isSelf;
+
             return (
               <Card>
                 <View className="flex-row items-start gap-item">
                   <View className="flex-1">
                     <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                      {member.user?.name ?? member.name ?? memberEmail}
+                      {memberName}
                     </Text>
-                    <Body muted>{memberEmail}</Body>
+                    {memberEmail ? <Body muted>{memberEmail}</Body> : null}
                   </View>
                   <RoleBadge role={member.role} />
                 </View>
@@ -160,13 +220,19 @@ export default function MembersScreen() {
                       variant="secondary"
                       label={t("Change role")}
                       icon={icons.edit}
-                      onPress={() => setRoleTarget(member)}
+                      onPress={() => {
+                        changeRole.reset();
+                        setRoleTarget(member);
+                      }}
                     />
                     <Btn
                       small
                       variant="ghost"
                       label={t("Remove")}
                       icon={icons.trash}
+                      loading={
+                        remove.isPending && remove.variables?.id === member.id
+                      }
                       onPress={() => void askRemove(member)}
                     />
                   </View>
@@ -176,7 +242,24 @@ export default function MembersScreen() {
           },
           empty: members.isLoading ? (
             <SkeletonRows />
-          ) : members.error ? undefined : (
+          ) : members.error ? undefined : allMembers.length > 0 &&
+            filteredMembers.length === 0 ? (
+            <EmptyState
+              icon={icons.people}
+              title={t("No matching members")}
+              hint={t(
+                'No members matched "{{query}}". Try another search term.',
+                { query: search.trim() },
+              )}
+              action={
+                <Btn
+                  variant="secondary"
+                  label={t("Clear search")}
+                  onPress={() => setSearch("")}
+                />
+              }
+            />
+          ) : (
             <EmptyState
               icon={icons.people}
               title={t("No members")}
@@ -192,6 +275,16 @@ export default function MembersScreen() {
             onRetry={() => void members.refetch()}
           />
         ) : null}
+        {allMembers.length > 0 ? (
+          <Field
+            label={t("Search")}
+            value={search}
+            onChangeText={setSearch}
+            placeholder={t("Search by name, email or role")}
+            returnKeyType="search"
+            autoCorrect={false}
+          />
+        ) : null}
       </Screen>
 
       <Sheet
@@ -202,7 +295,7 @@ export default function MembersScreen() {
           <Btn
             label={t("Add member")}
             loading={add.isPending}
-            disabled={!/^\S+@\S+\.\S+$/.test(email.trim())}
+            disabled={!emailValid}
             onPress={() => add.mutate()}
           />
         }
@@ -213,8 +306,12 @@ export default function MembersScreen() {
         <Field
           label={t("Email")}
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(text) => {
+            setEmail(text);
+            add.reset();
+          }}
           keyboardType="email-address"
+          autoCapitalize="none"
           autoComplete="email"
           autoCorrect={false}
         />
@@ -228,16 +325,19 @@ export default function MembersScreen() {
           label={t("Role")}
           options={ASSIGNABLE.map((value) => ({ value, label: value }))}
           value={role}
-          onChange={setRole}
+          onChange={(next) => setRole(next as AssignableRole)}
         />
       </Sheet>
 
       <Sheet
-        visible={!!roleTarget}
+        visible={Boolean(roleTarget)}
         title={t("Change role")}
         onClose={() => setRoleTarget(null)}
       >
-        <Body muted>{roleTarget?.user?.email ?? roleTarget?.email ?? ""}</Body>
+        <Body muted>{getMemberEmail(roleTarget)}</Body>
+        {changeRole.error ? (
+          <Banner tone="error">{errorMessage(changeRole.error)}</Banner>
+        ) : null}
         {ASSIGNABLE.map((value) => (
           <Btn
             key={value}
@@ -246,6 +346,7 @@ export default function MembersScreen() {
             loading={
               changeRole.isPending && changeRole.variables?.next === value
             }
+            disabled={changeRole.isPending}
             onPress={() =>
               roleTarget &&
               changeRole.mutate({ member: roleTarget, next: value })

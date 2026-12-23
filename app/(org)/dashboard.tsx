@@ -1,35 +1,35 @@
 // Dashboard: semantic model maturity KPIs, per-document completeness and Power BI project export.
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import {
-    Badge,
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    EmptyState,
-    ErrorBox,
-    Field,
-    formatDate,
-    icons,
-    KeyValue,
-    ProgressBar,
-    Screen,
-    SectionTitle,
-    SelectField,
-    Sheet,
-    SkeletonRows,
-    StatTile,
-    StatusBadge,
+  Badge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  EmptyState,
+  ErrorBox,
+  Field,
+  formatDate,
+  icons,
+  KeyValue,
+  ProgressBar,
+  Screen,
+  SectionTitle,
+  SelectField,
+  Sheet,
+  SkeletonRows,
+  StatTile,
+  StatusBadge,
 } from "@/features/ui";
 import { api, qk } from "@/lib/api";
 import { saveAndShare } from "@/lib/files";
-import { enc, errorMessage, http, httpBytes, orgPath } from "@/lib/http";
+import { errorMessage, http, httpBytes, orgPath } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
 
 const DEFAULT_PAGES = [
@@ -118,25 +118,48 @@ export default function DashboardScreen() {
   const [customPage, setCustomPage] = useState("");
   const [objectLimit, setObjectLimit] = useState(20);
 
+  useEffect(() => {
+    setSemanticModelId("");
+    setKind("all");
+    setObjectLimit(20);
+  }, [orgId]);
+
   const models = useQuery({
     queryKey: qk.models(orgId, 1),
     queryFn: () => api.models(orgId, 1, 100),
-    enabled: !!orgId,
+    enabled: Boolean(orgId),
+    staleTime: 30_000,
+    retry: 1,
   });
+
+  const appliedKey = useMemo(() => JSON.stringify(applied), [applied]);
+
   const summary = useQuery({
     queryKey: qk.feature(
       orgId,
       "dashboard",
       statusFilter,
       semanticModelId,
-      JSON.stringify(applied),
+      appliedKey,
     ),
-    queryFn: () =>
-      http<DashboardSummary>(
+    queryFn: () => {
+      const params = new URLSearchParams();
+      params.set("status", statusFilter);
+      params.set("includeObjects", "true");
+      params.set("completenessWeight", String(applied.completeness));
+      params.set("manualReviewWeight", String(applied.manualReview));
+      params.set("readinessWeight", String(applied.readiness));
+      if (semanticModelId) {
+        params.set("semanticModelId", semanticModelId);
+      }
+      return http<DashboardSummary>(
         "GET",
-        `${base}/summary?status=${statusFilter}&includeObjects=true&completenessWeight=${applied.completeness}&manualReviewWeight=${applied.manualReview}&readinessWeight=${applied.readiness}${semanticModelId ? `&semanticModelId=${enc(semanticModelId)}` : ""}`,
-      ),
-    enabled: !!orgId,
+        `${base}/summary?${params.toString()}`,
+      );
+    },
+    enabled: Boolean(orgId),
+    staleTime: 15_000,
+    retry: 1,
   });
 
   const exportBody = (format: "json" | "zip") => ({
@@ -151,15 +174,19 @@ export default function DashboardScreen() {
 
   const exportPbip = useMutation({
     mutationFn: async (format: "json" | "zip") => {
-      const name = (reportTitle.trim() || "semantic-model-monitor")
-        .replace(/\s+/g, "-")
-        .toLowerCase();
+      const slug = (reportTitle.trim() || "semantic-model-monitor")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      const safeName = slug || "semantic-model-monitor";
+
       if (format === "zip") {
-        await saveAndShare(
-          `${name}.pbip.zip`,
-          await httpBytes("POST", `${base}/export-pbip`, exportBody("zip")),
-          "application/zip",
+        const bytes = await httpBytes(
+          "POST",
+          `${base}/export-pbip`,
+          exportBody("zip"),
         );
+        await saveAndShare(`${safeName}.pbip.zip`, bytes, "application/zip");
       } else {
         const bundle = await http<unknown>(
           "POST",
@@ -167,7 +194,7 @@ export default function DashboardScreen() {
           exportBody("json"),
         );
         await saveAndShare(
-          `${name}.pbip.json`,
+          `${safeName}.pbip.json`,
           JSON.stringify(bundle, null, 2),
           "application/json",
         );
@@ -177,6 +204,11 @@ export default function DashboardScreen() {
       toast.show({ message: t("Power BI project exported.") });
       setExportOpen(false);
     },
+    onError: (err) => {
+      toast.show({
+        message: errorMessage(err, t("Unable to export Power BI project.")),
+      });
+    },
   });
 
   const data = summary.data;
@@ -185,8 +217,9 @@ export default function DashboardScreen() {
       (data?.objects ?? []).filter(
         (item) => kind === "all" || item.kind === kind,
       ),
-    [data, kind],
+    [data?.objects, kind],
   );
+
   const parsed = {
     completeness: parseWeight(weights.completeness),
     manualReview: parseWeight(weights.manualReview),
@@ -196,13 +229,19 @@ export default function DashboardScreen() {
     parsed.completeness !== null &&
     parsed.manualReview !== null &&
     parsed.readiness !== null;
-  const modelOptions = [
-    { value: "", label: t("All models") },
-    ...(models.data?.items ?? []).map((model) => ({
-      value: model.id,
-      label: model.name,
-    })),
-  ];
+
+  const modelOptions = useMemo(
+    () => [
+      { value: "", label: t("All models") },
+      ...(models.data?.items ?? []).map((model) => ({
+        value: model.id,
+        label: model.name,
+      })),
+    ],
+    [models.data?.items, t],
+  );
+
+  const byDocument = Array.isArray(data?.byDocument) ? data.byDocument : [];
 
   return (
     <>
@@ -275,7 +314,7 @@ export default function DashboardScreen() {
               <Btn
                 variant="secondary"
                 label={t("Show more")}
-                onPress={() => setObjectLimit(objectLimit + 20)}
+                onPress={() => setObjectLimit((n) => n + 20)}
               />
             ) : undefined,
         }}
@@ -284,7 +323,7 @@ export default function DashboardScreen() {
           <ErrorBox
             message={errorMessage(
               summary.error,
-              "An unexpected error occurred while loading dashboard data.",
+              t("An unexpected error occurred while loading dashboard data."),
             )}
             retryLabel={t("Retry")}
             onRetry={() => void summary.refetch()}
@@ -338,10 +377,10 @@ export default function DashboardScreen() {
             </View>
             <Card>
               <SectionTitle>{t("By document")}</SectionTitle>
-              {data.byDocument.length === 0 ? (
+              {byDocument.length === 0 ? (
                 <Body muted>{t("No documents yet.")}</Body>
               ) : null}
-              {data.byDocument.map((doc) => (
+              {byDocument.map((doc) => (
                 <View key={doc.id} className="gap-inline">
                   <View className="flex-row items-center gap-item">
                     <Text className="flex-1 font-body-medium text-[14px] leading-[20px] text-foreground">
@@ -367,7 +406,7 @@ export default function DashboardScreen() {
               ]}
               value={kind}
               onChange={(value) => {
-                setKind(value);
+                setKind(value as KindFilter);
                 setObjectLimit(20);
               }}
             />
@@ -389,6 +428,7 @@ export default function DashboardScreen() {
                 manualReview: parsed.manualReview ?? 0.35,
                 readiness: parsed.readiness ?? 0.3,
               });
+              setObjectLimit(20);
               setSettingsOpen(false);
             }}
           />
@@ -402,7 +442,7 @@ export default function DashboardScreen() {
             { value: "RAW", label: t("Raw") },
           ]}
           value={statusFilter}
-          onChange={setStatusFilter}
+          onChange={(value) => setStatusFilter(value as StatusFilter)}
         />
         <SelectField
           label={t("Semantic model")}
@@ -415,7 +455,7 @@ export default function DashboardScreen() {
           label={t("Completeness weight")}
           value={weights.completeness}
           onChangeText={(value) =>
-            setWeights({ ...weights, completeness: value })
+            setWeights((prev) => ({ ...prev, completeness: value }))
           }
           keyboardType="decimal-pad"
         />
@@ -423,14 +463,16 @@ export default function DashboardScreen() {
           label={t("Manual review weight")}
           value={weights.manualReview}
           onChangeText={(value) =>
-            setWeights({ ...weights, manualReview: value })
+            setWeights((prev) => ({ ...prev, manualReview: value }))
           }
           keyboardType="decimal-pad"
         />
         <Field
           label={t("Readiness weight")}
           value={weights.readiness}
-          onChangeText={(value) => setWeights({ ...weights, readiness: value })}
+          onChangeText={(value) =>
+            setWeights((prev) => ({ ...prev, readiness: value }))
+          }
           keyboardType="decimal-pad"
         />
         {!weightsValid ? (
@@ -515,4 +557,6 @@ export default function DashboardScreen() {
     </>
   );
 }
-/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+{
+  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+}

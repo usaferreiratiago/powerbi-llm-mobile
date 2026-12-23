@@ -7,24 +7,24 @@ import { ScrollView, Text, View } from "react-native";
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    confirm,
-    EmptyState,
-    ErrorBox,
-    Field,
-    icons,
-    KeyValue,
-    Screen,
-    Sheet,
-    SkeletonRows,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
 import { api, qk, type Measure, type MeasureInput } from "@/lib/api";
-import { asList, errorMessage } from "@/lib/http";
+import { asList, enc, errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
 
 type TabMode = "measures" | "llm";
@@ -56,10 +56,24 @@ const EMPTY_MEASURE = {
 };
 
 function splitSynonyms(raw: string): string[] {
-  return raw
-    .split(/[,\n]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  return Array.from(
+    new Set(
+      raw
+        .split(/[,\n]/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  );
+}
+
+function normalizeSynonyms(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((item) => String(item).trim()).filter(Boolean);
+  }
+  if (typeof raw === "string") {
+    return splitSynonyms(raw);
+  }
+  return [];
 }
 
 export default function ModelDetailScreen({
@@ -93,24 +107,34 @@ export default function ModelDetailScreen({
   const { setValues } = form;
   const v = form.values;
 
+  useEffect(() => {
+    setTab("measures");
+    setPage(1);
+    setPageSize(DEFAULT_PAGE_SIZE);
+    setOpen(false);
+    setEditing(null);
+  }, [orgId, modelId]);
+
   const modelQuery = useOrgQuery<SemanticModelDetail>(
     orgId,
-    `/models/${modelId}`,
+    `/models/${enc(modelId)}`,
+    { enabled: Boolean(orgId) && Boolean(modelId) },
   );
 
   const measuresQuery = useOrgQuery<Measure[]>(
     orgId,
-    `/models/${modelId}/measures`,
+    `/models/${enc(modelId)}/measures`,
     {
+      enabled: Boolean(orgId) && Boolean(modelId),
       select: (raw) => asList<Measure>(raw),
     },
   );
 
   const llmQuery = useOrgQuery<LlmContextResponse>(
     orgId,
-    `/models/${modelId}/llm-context`,
+    `/models/${enc(modelId)}/llm-context`,
     {
-      enabled: tab === "llm",
+      enabled: Boolean(orgId) && Boolean(modelId) && tab === "llm",
     },
   );
 
@@ -125,7 +149,7 @@ export default function ModelDetailScreen({
       expression: editing.expression ?? "",
       description: editing.description ?? "",
       businessDefinition: editing.businessDefinition ?? "",
-      synonyms: editing.synonyms?.join(", ") ?? "",
+      synonyms: normalizeSynonyms(editing.synonyms).join(", "),
     });
   }, [open, editing, setValues]);
 
@@ -227,16 +251,21 @@ export default function ModelDetailScreen({
   };
 
   const startCreate = () => {
+    saveMeasure.reset();
     setEditing(null);
     setOpen(true);
   };
 
   const startEdit = (item: Measure) => {
+    saveMeasure.reset();
     setEditing(item);
     setOpen(true);
   };
 
-  const list = measuresQuery.data ?? [];
+  const list = useMemo(
+    () => (Array.isArray(measuresQuery.data) ? measuresQuery.data : []),
+    [measuresQuery.data],
+  );
   const approvedCount = useMemo(
     () => list.filter((m) => m.approved).length,
     [list],
@@ -258,6 +287,12 @@ export default function ModelDetailScreen({
   const rangeEnd = Math.min(list.length, currentPage * pageSize);
 
   const model = modelQuery.data;
+  const llmMeasuresCount = Array.isArray(llmQuery.data?.measures)
+    ? llmQuery.data.measures.length
+    : 0;
+  const llmGlossaryCount = Array.isArray(llmQuery.data?.glossary)
+    ? llmQuery.data.glossary.length
+    : 0;
   const llmJson = llmQuery.data ? JSON.stringify(llmQuery.data, null, 2) : "";
 
   return (
@@ -293,76 +328,83 @@ export default function ModelDetailScreen({
         list={{
           data: tab === "measures" ? paginatedMeasures : [],
           keyExtractor: (item) => item.id,
-          renderItem: (item) => (
-            <Card>
-              <View className="flex-row items-start gap-item">
-                <View className="flex-1">
-                  <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                    {item.name}
-                  </Text>
-                  {item.description ? (
-                    <Text className="mt-0.5 text-[13px] text-muted-foreground">
-                      {item.description}
+          renderItem: (item) => {
+            const syns = normalizeSynonyms(item.synonyms);
+            return (
+              <Card>
+                <View className="flex-row items-start gap-item">
+                  <View className="flex-1">
+                    <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
+                      {item.name}
                     </Text>
+                    {item.description ? (
+                      <Text className="mt-0.5 text-[13px] text-muted-foreground">
+                        {item.description}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <StatusBadge
+                    status={item.approved ? "APPROVED" : "PENDING"}
+                    label={item.approved ? t("Approved") : t("Pending review")}
+                  />
+                </View>
+
+                <View className="rounded-md bg-muted p-3">
+                  <Text className="font-mono text-[12px] leading-[18px] text-foreground">
+                    {item.expression}
+                  </Text>
+                </View>
+
+                <KeyValue
+                  label={t("Business definition")}
+                  value={item.businessDefinition || "—"}
+                />
+                <KeyValue
+                  label={t("Synonyms")}
+                  value={syns.length ? syns.join(", ") : "—"}
+                />
+
+                <View className="flex-row flex-wrap gap-stack">
+                  {canAdmin ? (
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={item.approved ? t("Revoke") : t("Approve")}
+                      icon={icons.key}
+                      loading={
+                        approval.isPending && approval.variables?.id === item.id
+                      }
+                      onPress={() =>
+                        approval.mutate({ id: item.id, on: !item.approved })
+                      }
+                    />
+                  ) : null}
+                  {canEdit ? (
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Edit")}
+                      icon={icons.edit}
+                      onPress={() => startEdit(item)}
+                    />
+                  ) : null}
+                  {canAdmin ? (
+                    <Btn
+                      small
+                      variant="ghost"
+                      label={t("Delete")}
+                      icon={icons.trash}
+                      loading={
+                        deleteMeasure.isPending &&
+                        deleteMeasure.variables === item.id
+                      }
+                      onPress={() => void askDeleteMeasure(item)}
+                    />
                   ) : null}
                 </View>
-                <StatusBadge
-                  status={item.approved ? "APPROVED" : "PENDING"}
-                  label={item.approved ? t("Approved") : t("Pending review")}
-                />
-              </View>
-
-              <View className="rounded-md bg-muted p-3">
-                <Text className="font-mono text-[12px] leading-[18px] text-foreground">
-                  {item.expression}
-                </Text>
-              </View>
-
-              <KeyValue
-                label={t("Business definition")}
-                value={item.businessDefinition || "—"}
-              />
-              <KeyValue
-                label={t("Synonyms")}
-                value={item.synonyms?.length ? item.synonyms.join(", ") : "—"}
-              />
-
-              <View className="flex-row flex-wrap gap-stack">
-                {canAdmin ? (
-                  <Btn
-                    small
-                    variant="secondary"
-                    label={item.approved ? t("Revoke") : t("Approve")}
-                    icon={icons.key}
-                    loading={
-                      approval.isPending && approval.variables?.id === item.id
-                    }
-                    onPress={() =>
-                      approval.mutate({ id: item.id, on: !item.approved })
-                    }
-                  />
-                ) : null}
-                {canEdit ? (
-                  <Btn
-                    small
-                    variant="secondary"
-                    label={t("Edit")}
-                    icon={icons.edit}
-                    onPress={() => startEdit(item)}
-                  />
-                ) : null}
-                {canAdmin ? (
-                  <Btn
-                    small
-                    variant="ghost"
-                    label={t("Delete")}
-                    icon={icons.trash}
-                    onPress={() => void askDeleteMeasure(item)}
-                  />
-                ) : null}
-              </View>
-            </Card>
-          ),
+              </Card>
+            );
+          },
           empty:
             tab === "llm" ? undefined : measuresQuery.isLoading ? (
               <SkeletonRows />
@@ -410,7 +452,7 @@ export default function ModelDetailScreen({
                     <Btn
                       small
                       variant="secondary"
-                      label={t("Approve models")}
+                      label={t("Approve model")}
                       icon={icons.key}
                       loading={approveModel.isPending}
                       onPress={() => approveModel.mutate()}
@@ -443,7 +485,7 @@ export default function ModelDetailScreen({
             },
           ]}
           value={tab}
-          onChange={setTab}
+          onChange={(next) => setTab(next as TabMode)}
         />
 
         {tab === "measures" ? (
@@ -519,8 +561,8 @@ export default function ModelDetailScreen({
             ) : llmQuery.data ? (
               <Card>
                 <Body muted>
-                  {llmQuery.data.measures.length} {t("approved measures and")}{" "}
-                  {llmQuery.data.glossary.length}{" "}
+                  {llmMeasuresCount} {t("approved measures and")}{" "}
+                  {llmGlossaryCount}{" "}
                   {t("glossary terms — the exact payload served to your LLM.")}
                 </Body>
                 <ScrollView
@@ -575,6 +617,7 @@ export default function ModelDetailScreen({
           onChangeText={form.set("expression")}
           multiline
           mono
+          autoCorrect={false}
           placeholder={t("SUM ( Sales[Amount] )")}
         />
 
@@ -597,6 +640,7 @@ export default function ModelDetailScreen({
           label={t("Synonyms")}
           value={v.synonyms}
           onChangeText={form.set("synonyms")}
+          autoCorrect={false}
           placeholder={t("revenue, sales, turnover")}
           hint={t("Comma-separated")}
         />

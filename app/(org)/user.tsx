@@ -1,6 +1,6 @@
 // Users & Profile: manage organization users, roles, profile details, photos, and passwords.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Image, Text, View } from "react-native";
 
@@ -8,21 +8,21 @@ import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { trimmedOrUndefined, useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    EmptyState,
-    ErrorBox,
-    Field,
-    formatDate,
-    icons,
-    KeyValue,
-    Screen,
-    Sheet,
-    SkeletonRows,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  EmptyState,
+  ErrorBox,
+  Field,
+  formatDate,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
 import { qk } from "@/lib/api";
 import { asList, enc, errorMessage, http } from "@/lib/http";
@@ -49,6 +49,8 @@ const LIMITS = {
 
 const AVATAR_URL_OR_DATA_URI_REGEX =
   /^(https?:\/\/.+|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+)$/i;
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface UserMembershipView {
   id: string;
@@ -128,7 +130,10 @@ export default function UserScreen() {
   const queryClient = useQueryClient();
   const { orgId, canAdmin } = useOrg();
 
-  const usersListQueryKey = ["org-users", orgId] as const;
+  const usersListQueryKey = useMemo(
+    () => ["org-users", orgId] as const,
+    [orgId],
+  );
 
   const me = useOrgQuery<UserProfileView>(orgId, "/users/me", {
     enabled: Boolean(orgId),
@@ -139,6 +144,8 @@ export default function UserScreen() {
   const usersQuery = useQuery<UserProfileView[]>({
     queryKey: usersListQueryKey,
     enabled: Boolean(orgId),
+    staleTime: 15_000,
+    retry: 1,
     queryFn: async () => {
       const raw = await http<unknown>(
         "GET",
@@ -166,27 +173,28 @@ export default function UserScreen() {
   );
 
   const form = useForm(EMPTY_FORM);
-  const { setValues } = form;
+  const setValuesRef = useRef(form.setValues);
+  setValuesRef.current = form.setValues;
   const v = form.values;
 
   const passwordForm = useForm(EMPTY_PASSWORD_FORM);
-  const { setValues: setPasswordValues } = passwordForm;
+  const setPasswordValuesRef = useRef(passwordForm.setValues);
+  setPasswordValuesRef.current = passwordForm.setValues;
   const pv = passwordForm.values;
 
   const currentUser = me.data ?? null;
 
   const currentUserRole = useMemo(() => {
-    if (!currentUser) return null;
+    if (!currentUser || !orgId) return null;
     return getUserOrgRole(currentUser, orgId);
   }, [currentUser, orgId]);
 
   const canManageOrgUsers =
-    canAdmin ||
-    currentUserRole === null ||
-    ROLE_RANK[currentUserRole] >= ROLE_RANK.ADMIN;
+    Boolean(canAdmin) ||
+    (currentUserRole !== null && ROLE_RANK[currentUserRole] >= ROLE_RANK.ADMIN);
 
   const allUsers = useMemo(() => {
-    const list = usersQuery.data ?? [];
+    const list = Array.isArray(usersQuery.data) ? usersQuery.data : [];
     if (currentUser && !list.some((u) => u.id === currentUser.id)) {
       return [currentUser, ...list];
     }
@@ -205,15 +213,24 @@ export default function UserScreen() {
   }, [allUsers, searchQuery]);
 
   useEffect(() => {
+    setOpen(false);
+    setEditing(null);
+    setPasswordOpen(false);
+    setPasswordUser(null);
+    setSearchQuery("");
+    setFailedAvatars({});
+  }, [orgId]);
+
+  useEffect(() => {
     if (!open) return;
     setFormError(null);
     if (!editing) {
-      setValues(EMPTY_FORM);
+      setValuesRef.current(EMPTY_FORM);
       setRole("EDITOR");
       setIsActive(true);
       return;
     }
-    setValues({
+    setValuesRef.current({
       name: editing.name ?? "",
       email: editing.email ?? "",
       jobTitle: editing.jobTitle ?? "",
@@ -222,37 +239,42 @@ export default function UserScreen() {
       password: "",
     });
     setRole(getUserOrgRole(editing, orgId) ?? "VIEWER");
-    setIsActive(editing.isActive ?? true);
-  }, [open, editing, orgId, setValues]);
+    setIsActive(Boolean(editing.isActive));
+  }, [open, editing, orgId]);
 
   useEffect(() => {
     if (!passwordOpen) return;
     setPasswordError(null);
-    setPasswordValues(EMPTY_PASSWORD_FORM);
-  }, [passwordOpen, passwordUser, setPasswordValues]);
+    setPasswordValuesRef.current(EMPTY_PASSWORD_FORM);
+  }, [passwordOpen, passwordUser]);
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: usersListQueryKey });
     void queryClient.invalidateQueries({
       queryKey: qk.feature(orgId, "/users/me"),
     });
+    void queryClient.invalidateQueries({ queryKey: qk.me });
   };
 
   const syncCurrentUserCache = async (updated: UserProfileView) => {
     if (currentUser?.id !== updated.id) return;
     const meKey = qk.feature(orgId, "/users/me");
     queryClient.setQueryData(meKey, (previous: unknown) => {
-      if (!previous || typeof previous !== "object") return previous;
+      if (!previous || typeof previous !== "object") return updated;
       return { ...(previous as Record<string, unknown>), ...updated };
     });
     await Promise.allSettled([
       queryClient.invalidateQueries({ queryKey: meKey }),
-      queryClient.refetchQueries({ queryKey: meKey }),
+      queryClient.invalidateQueries({ queryKey: qk.me }),
     ]);
   };
 
   const save = useMutation({
     mutationFn: async () => {
+      if (!orgId) {
+        throw new Error(t("Select an organization before saving."));
+      }
+
       const trimmedName = v.name.trim();
       const trimmedEmail = v.email.trim().toLowerCase();
       const trimmedAvatar = v.avatarUrl.trim();
@@ -260,13 +282,26 @@ export default function UserScreen() {
       if (!trimmedName) {
         throw new Error(t("Full name is required."));
       }
-      if (!trimmedEmail) {
-        throw new Error(t("Email address is required."));
+      if (!trimmedEmail || !EMAIL_REGEX.test(trimmedEmail)) {
+        throw new Error(t("Enter a valid email address."));
       }
       if (trimmedAvatar && !AVATAR_URL_OR_DATA_URI_REGEX.test(trimmedAvatar)) {
         throw new Error(
           t("Photo must be a valid HTTP/HTTPS URL or an uploaded image."),
         );
+      }
+      if (!editing && v.password) {
+        if (
+          v.password.length < LIMITS.passwordMin ||
+          v.password.length > LIMITS.passwordMax
+        ) {
+          throw new Error(
+            t("Password must be between {{min}} and {{max}} characters.", {
+              min: LIMITS.passwordMin,
+              max: LIMITS.passwordMax,
+            }),
+          );
+        }
       }
 
       if (!editing) {
@@ -283,10 +318,8 @@ export default function UserScreen() {
         });
       }
 
-      const endpoint =
-        currentUser?.id === editing.id
-          ? "/users/me"
-          : `/users/${enc(editing.id)}`;
+      const isSelf = currentUser?.id === editing.id;
+      const endpoint = isSelf ? "/users/me" : `/users/${enc(editing.id)}`;
 
       let updated = await http<UserProfileView>("PATCH", endpoint, {
         name: trimmedName,
@@ -294,7 +327,7 @@ export default function UserScreen() {
         jobTitle: trimmedOrUndefined(v.jobTitle) ?? null,
         phone: trimmedOrUndefined(v.phone) ?? null,
         avatarUrl: trimmedAvatar || null,
-        isActive,
+        ...(canManageOrgUsers ? { isActive } : {}),
       });
 
       if (canManageOrgUsers) {
@@ -311,6 +344,11 @@ export default function UserScreen() {
       return updated;
     },
     onSuccess: async (saved) => {
+      setFailedAvatars((prev) => {
+        const next = { ...prev };
+        delete next[saved.id];
+        return next;
+      });
       await syncCurrentUserCache(saved);
       refresh();
       toast.show({
@@ -378,6 +416,11 @@ export default function UserScreen() {
       return http<UserProfileView>("DELETE", endpoint);
     },
     onSuccess: async (updated) => {
+      setFailedAvatars((prev) => {
+        const next = { ...prev };
+        delete next[updated.id];
+        return next;
+      });
       await syncCurrentUserCache(updated);
       refresh();
       toast.show({ message: t("Profile photo removed.") });
@@ -390,16 +433,19 @@ export default function UserScreen() {
   });
 
   const startCreate = () => {
+    save.reset();
     setEditing(null);
     setOpen(true);
   };
 
   const startEdit = (item: UserProfileView) => {
+    save.reset();
     setEditing(item);
     setOpen(true);
   };
 
   const startPassword = (item: UserProfileView) => {
+    changePassword.reset();
     setPasswordUser(item);
     setPasswordOpen(true);
   };
@@ -535,6 +581,7 @@ export default function UserScreen() {
                           removeAvatar.isPending &&
                           removeAvatar.variables?.id === item.id
                         }
+                        disabled={removeAvatar.isPending}
                         onPress={() => removeAvatar.mutate(item)}
                       />
                     ) : null}
@@ -604,7 +651,9 @@ export default function UserScreen() {
           <Btn
             label={editing ? t("Save profile") : t("Create User")}
             loading={save.isPending}
-            disabled={!v.name.trim() || !v.email.trim()}
+            disabled={
+              !orgId || !v.name.trim() || !v.email.trim() || save.isPending
+            }
             onPress={() => save.mutate()}
           />
         }
@@ -614,7 +663,10 @@ export default function UserScreen() {
         <Field
           label={t("Full Name *")}
           value={v.name}
-          onChangeText={form.set("name")}
+          onChangeText={(text) => {
+            setFormError(null);
+            form.set("name")(text);
+          }}
           autoCapitalize="words"
           placeholder={t("Jane Doe")}
           maxLength={LIMITS.name}
@@ -623,7 +675,10 @@ export default function UserScreen() {
         <Field
           label={t("Email *")}
           value={v.email}
-          onChangeText={form.set("email")}
+          onChangeText={(text) => {
+            setFormError(null);
+            form.set("email")(text);
+          }}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
@@ -652,7 +707,10 @@ export default function UserScreen() {
         <Field
           label={t("Photo URL")}
           value={v.avatarUrl.startsWith("data:image/") ? "" : v.avatarUrl}
-          onChangeText={form.set("avatarUrl")}
+          onChangeText={(text) => {
+            setFormError(null);
+            form.set("avatarUrl")(text);
+          }}
           autoCapitalize="none"
           autoCorrect={false}
           placeholder={
@@ -666,7 +724,10 @@ export default function UserScreen() {
           <Field
             label={t("Initial Password (Optional)")}
             value={v.password}
-            onChangeText={form.set("password")}
+            onChangeText={(text) => {
+              setFormError(null);
+              form.set("password")(text);
+            }}
             secureTextEntry
             mono
             placeholder={t("Min. 8 characters")}
@@ -682,7 +743,7 @@ export default function UserScreen() {
               label: t(value),
             }))}
             value={role}
-            onChange={setRole}
+            onChange={(next) => setRole(next as Role)}
           />
         ) : null}
 
@@ -708,7 +769,7 @@ export default function UserScreen() {
           <Btn
             label={t("Update password")}
             loading={changePassword.isPending}
-            disabled={!pv.newPassword.trim()}
+            disabled={!pv.newPassword.trim() || changePassword.isPending}
             onPress={() => changePassword.mutate()}
           />
         }
@@ -727,7 +788,10 @@ export default function UserScreen() {
         <Field
           label={t("Current Password (Optional for Admin Reset)")}
           value={pv.currentPassword}
-          onChangeText={passwordForm.set("currentPassword")}
+          onChangeText={(text) => {
+            setPasswordError(null);
+            passwordForm.set("currentPassword")(text);
+          }}
           secureTextEntry
           mono
           placeholder="••••••••"
@@ -736,7 +800,10 @@ export default function UserScreen() {
         <Field
           label={t("New Password *")}
           value={pv.newPassword}
-          onChangeText={passwordForm.set("newPassword")}
+          onChangeText={(text) => {
+            setPasswordError(null);
+            passwordForm.set("newPassword")(text);
+          }}
           secureTextEntry
           mono
           placeholder={t("Min. 8 characters")}

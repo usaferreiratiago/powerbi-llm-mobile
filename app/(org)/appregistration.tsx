@@ -1,7 +1,7 @@
 // App Registration: cloud identity applications (Azure, AWS, GCP) the platform signs in with.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from "react-i18next";
 import { Text, View } from "react-native";
 
 import { Toggle } from "@/components/native";
@@ -110,6 +110,37 @@ const PROVIDER_FIELDS: Record<
   ],
 };
 
+function sanitizePayload(
+  provider: CloudProvider,
+  v: typeof EMPTY,
+  isActive: boolean,
+): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    cloudProvider: provider,
+    displayName: v.displayName.trim(),
+    environment: v.environment.trim().toUpperCase() || "PRODUCTION",
+    scopes: v.scopes
+      .split(/[\s,]+/)
+      .map((scope) => scope.trim())
+      .filter(Boolean),
+    isActive,
+  };
+
+  for (const { key } of PROVIDER_FIELDS[provider]) {
+    const val = trimmedOrUndefined(v[key]);
+    if (val !== undefined) {
+      payload[key] = val;
+    }
+  }
+
+  const secret = v.clientSecret.trim();
+  if (secret) {
+    payload.clientSecret = secret;
+  }
+
+  return payload;
+}
+
 export default function AppRegistrationScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -122,6 +153,7 @@ export default function AppRegistrationScreen() {
     "/app-registrations",
     { select: (raw) => asList<Registration>(raw) },
   );
+
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Registration | null>(null);
   const [cloudProvider, setCloudProvider] = useState<CloudProvider>("AZURE");
@@ -134,6 +166,7 @@ export default function AppRegistrationScreen() {
     if (!open) return;
     if (!editing) {
       setValues(EMPTY);
+      setCloudProvider("AZURE");
       setIsActive(true);
       return;
     }
@@ -142,7 +175,9 @@ export default function AppRegistrationScreen() {
       const value = (editing as unknown as Record<string, unknown>)[key];
       if (typeof value === "string") next[key] = value;
     });
-    next.scopes = editing.scopes?.join(", ") ?? "";
+    next.scopes = Array.isArray(editing.scopes)
+      ? editing.scopes.join(", ")
+      : "";
     next.clientSecret = "";
     setValues(next);
     setCloudProvider(editing.cloudProvider);
@@ -153,26 +188,12 @@ export default function AppRegistrationScreen() {
     void queryClient.invalidateQueries({
       queryKey: qk.feature(orgId, "/app-registrations"),
     });
+
   const v = form.values;
 
   const save = useMutation({
     mutationFn: () => {
-      const payload: Record<string, unknown> = {
-        cloudProvider,
-        displayName: v.displayName.trim(),
-        environment: v.environment.trim() || "PRODUCTION",
-        scopes: v.scopes
-          .split(/[\s,]+/)
-          .map((scope) => scope.trim())
-          .filter(Boolean),
-        isActive,
-      };
-      (Object.keys(PROVIDER_FIELDS) as CloudProvider[]).forEach((providerKey) =>
-        PROVIDER_FIELDS[providerKey].forEach(({ key }) => {
-          payload[key] = trimmedOrUndefined(v[key]);
-        }),
-      );
-      if (v.clientSecret.trim()) payload.clientSecret = v.clientSecret.trim();
+      const payload = sanitizePayload(cloudProvider, v, isActive);
       return http<Registration>("PUT", base, payload);
     },
     onSuccess: (saved) => {
@@ -202,7 +223,12 @@ export default function AppRegistrationScreen() {
   const remove = useMutation({
     mutationFn: (item: Registration) =>
       http<void>("DELETE", `${base}/${enc(item.id)}`),
-    onSuccess: () => {
+    onSuccess: (_data, item) => {
+      setResults((current) => {
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      });
       refresh();
       toast.show({ message: t("App registration deleted") });
     },
@@ -222,6 +248,13 @@ export default function AppRegistrationScreen() {
 
   const startCreate = () => {
     setEditing(null);
+    save.reset();
+    setOpen(true);
+  };
+
+  const startEdit = (item: Registration) => {
+    setEditing(item);
+    save.reset();
     setOpen(true);
   };
 
@@ -305,10 +338,7 @@ export default function AppRegistrationScreen() {
                       variant="secondary"
                       label={t("Edit")}
                       icon={icons.edit}
-                      onPress={() => {
-                        setEditing(item);
-                        setOpen(true);
-                      }}
+                      onPress={() => startEdit(item)}
                     />
                   ) : null}
                   {canAdmin ? (
@@ -317,6 +347,9 @@ export default function AppRegistrationScreen() {
                       variant="ghost"
                       label={t("Delete")}
                       icon={icons.trash}
+                      loading={
+                        remove.isPending && remove.variables?.id === item.id
+                      }
                       onPress={() => void askRemove(item)}
                     />
                   ) : null}
@@ -370,7 +403,10 @@ export default function AppRegistrationScreen() {
       >
         {save.error ? (
           <Banner tone="error">
-            {errorMessage(save.error, "Unable to save cloud app registration.")}
+            {errorMessage(
+              save.error,
+              t("Unable to save cloud app registration."),
+            )}
           </Banner>
         ) : null}
         <Chips
@@ -380,7 +416,7 @@ export default function AppRegistrationScreen() {
             label: value,
           }))}
           value={cloudProvider}
-          onChange={setCloudProvider}
+          onChange={(next) => setCloudProvider(next as CloudProvider)}
         />
         <Field
           label={t("Display name")}
@@ -411,6 +447,7 @@ export default function AppRegistrationScreen() {
           onChangeText={form.set("clientSecret")}
           secureTextEntry
           mono
+          autoCorrect={false}
           hint={
             editing?.hasClientSecret
               ? t("Leave blank to keep the saved secret.")

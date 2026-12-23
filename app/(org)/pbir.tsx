@@ -4,29 +4,29 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    Pressable,
-    ScrollView,
-    Text,
-    View,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
 } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    EmptyState,
-    Field,
-    icons,
-    KeyValue,
-    Screen,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  EmptyState,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  StatusBadge,
 } from "@/features/ui";
 import { enc, errorMessage, http } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
@@ -309,12 +309,61 @@ const DEFAULT_SAMPLE_INLINE_PAYLOAD = {
   ],
 };
 
+const MAX_INLINE_JSON_BYTES = 2 * 1024 * 1024;
+
 function diagnosticTone(
   severity: LayoutDiagnostic["severity"],
 ): "info" | "error" | "success" {
   if (severity === "error") return "error";
   if (severity === "warning") return "info";
   return "success";
+}
+
+function normalizeLayout(raw: ReportLayoutJson): ReportLayoutJson {
+  const pages = Array.isArray(raw.pages) ? raw.pages : [];
+  const bookmarks = Array.isArray(raw.bookmarks) ? raw.bookmarks : [];
+  const diagnostics = Array.isArray(raw.diagnostics) ? raw.diagnostics : [];
+  const tableUsage = raw.governanceIndex?.tableUsage ?? {};
+  const measureUsage = raw.governanceIndex?.measureUsage ?? {};
+  const unreferencedMeasures = Array.isArray(
+    raw.governanceIndex?.unreferencedMeasures,
+  )
+    ? raw.governanceIndex.unreferencedMeasures
+    : [];
+
+  return {
+    ...raw,
+    pages: pages.map((page, idx) => ({
+      ...page,
+      ordinal: Number.isFinite(page.ordinal) ? page.ordinal : idx,
+      width: Number.isFinite(page.width) && page.width > 0 ? page.width : 1280,
+      height:
+        Number.isFinite(page.height) && page.height > 0 ? page.height : 720,
+      visuals: Array.isArray(page.visuals) ? page.visuals : [],
+    })),
+    bookmarks,
+    diagnostics,
+    semanticModel: raw.semanticModel
+      ? {
+          ...raw.semanticModel,
+          tables: Array.isArray(raw.semanticModel.tables)
+            ? raw.semanticModel.tables
+            : [],
+          relationships: Array.isArray(raw.semanticModel.relationships)
+            ? raw.semanticModel.relationships
+            : [],
+          totalTables: Number(raw.semanticModel.totalTables ?? 0),
+          totalColumns: Number(raw.semanticModel.totalColumns ?? 0),
+          totalMeasures: Number(raw.semanticModel.totalMeasures ?? 0),
+          totalRelationships: Number(raw.semanticModel.totalRelationships ?? 0),
+        }
+      : undefined,
+    governanceIndex: {
+      tableUsage,
+      measureUsage,
+      unreferencedMeasures,
+    },
+  };
 }
 
 interface SafeSheetProps {
@@ -403,6 +452,16 @@ export default function PbirScreen() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
+  useEffect(() => {
+    setLayout(null);
+    setValidation(null);
+    setSelectedPageName("");
+    setSelectedVisualId("");
+    setActiveTab("overview");
+    setStatusMessage(null);
+    setErrorBanner(null);
+  }, [orgId]);
+
   const activePage: LayoutPageNode | undefined = useMemo(() => {
     if (!layout || layout.pages.length === 0) return undefined;
     return (
@@ -457,11 +516,19 @@ export default function PbirScreen() {
         base.semanticModelPath = semanticModelPath.trim();
       }
     } else {
+      if (inlineJsonText.length > MAX_INLINE_JSON_BYTES) {
+        throw new Error(
+          t("Inline PBIR + TMDL payload exceeds the maximum allowed size."),
+        );
+      }
       let parsedInline: unknown;
       try {
         parsedInline = JSON.parse(inlineJsonText);
       } catch {
         throw new Error(t("Inline PBIR + TMDL payload must be valid JSON."));
+      }
+      if (!parsedInline || typeof parsedInline !== "object") {
+        throw new Error(t("Inline PBIR + TMDL payload must be a JSON object."));
       }
       base.inline = parsedInline;
     }
@@ -470,8 +537,9 @@ export default function PbirScreen() {
   };
 
   const applyLoadedLayout = (loaded: ReportLayoutJson, message: string) => {
-    setLayout(loaded);
-    const firstPage = loaded.pages[0];
+    const normalized = normalizeLayout(loaded);
+    setLayout(normalized);
+    const firstPage = normalized.pages[0];
     setSelectedPageName(firstPage?.name ?? "");
     setSelectedVisualId(firstPage?.visuals[0]?.id ?? "");
     setActiveTab("overview");
@@ -506,7 +574,10 @@ export default function PbirScreen() {
       return http<ValidationResponse>("POST", `${pbirBase}/validate`, payload);
     },
     onSuccess: (res) => {
-      setValidation(res);
+      setValidation({
+        ...res,
+        issues: Array.isArray(res.issues) ? res.issues : [],
+      });
       setErrorBanner(null);
       const msg = t("Source validation completed.");
       setStatusMessage(msg);
@@ -594,7 +665,11 @@ export default function PbirScreen() {
           keyExtractor: (visual) => visual.id,
           renderItem: (visual) => {
             const isSelected = selectedVisual?.id === visual.id;
-            const bindings: VisualBindingSummary[] = visual.bindings ?? [];
+            const bindings: VisualBindingSummary[] = Array.isArray(
+              visual.bindings,
+            )
+              ? visual.bindings
+              : [];
             return (
               <Card>
                 <Pressable onPress={() => setSelectedVisualId(visual.id)}>
@@ -677,7 +752,7 @@ export default function PbirScreen() {
               { value: "filesystem" as PbirSourceMode, label: t("Filesystem") },
             ]}
             value={mode}
-            onChange={setMode}
+            onChange={(next) => setMode(next as PbirSourceMode)}
           />
 
           <View className="flex-row flex-wrap gap-stack">
@@ -819,7 +894,7 @@ export default function PbirScreen() {
                   { value: "json" as ActiveTab, label: t("JSON") },
                 ]}
                 value={activeTab}
-                onChange={setActiveTab}
+                onChange={(next) => setActiveTab(next as ActiveTab)}
               />
 
               <View className="flex-row flex-wrap gap-stack">
@@ -950,7 +1025,7 @@ export default function PbirScreen() {
                               top: `${topPct}%`,
                               width: `${widthPct}%`,
                               height: `${heightPct}%`,
-                              zIndex: v.position.z + 1,
+                              zIndex: (v.position.z ?? 0) + 1,
                             }}
                             className={`overflow-hidden rounded border p-1 ${
                               isSelected
@@ -1118,6 +1193,7 @@ export default function PbirScreen() {
               variant="secondary"
               label={t("Validate Source")}
               loading={validateMutation.isPending}
+              disabled={!orgId || isBusy}
               onPress={() => {
                 setConfigSheetOpen(false);
                 validateMutation.mutate();
@@ -1126,6 +1202,7 @@ export default function PbirScreen() {
             <Btn
               label={t("Convert to report-layout.json")}
               loading={convertMutation.isPending}
+              disabled={!orgId || isBusy}
               onPress={() => {
                 setConfigSheetOpen(false);
                 convertMutation.mutate();
@@ -1141,7 +1218,7 @@ export default function PbirScreen() {
             { value: "filesystem" as PbirSourceMode, label: t("Filesystem") },
           ]}
           value={mode}
-          onChange={setMode}
+          onChange={(next) => setMode(next as PbirSourceMode)}
         />
 
         {mode === "filesystem" ? (
