@@ -1,166 +1,353 @@
-// Semantic models: Power BI and warehouse models governed by the organization.
+// Model detail: manage semantic model status, DAX/SQL measures, approvals, and LLM context.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
-import { trimmedOrUndefined, useForm, useOrgQuery } from "@/features/hooks";
+import { useForm, useOrgQuery } from "@/features/hooks";
 import {
-    Banner,
-    Body,
-    Btn,
-    Card,
-    Chips,
-    EmptyState,
-    ErrorBox,
-    Field,
-    formatDate,
-    icons,
-    KeyValue,
-    Screen,
-    Sheet,
-    SkeletonRows,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Card,
+  Chips,
+  confirm,
+  EmptyState,
+  ErrorBox,
+  Field,
+  icons,
+  KeyValue,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
-import { qk, type SourceType } from "@/lib/api";
-import { asList, errorMessage, http, orgPath } from "@/lib/http";
+import { api, qk, type Measure, type MeasureInput } from "@/lib/api";
+import { asList, errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
 
-interface SemanticModelItem {
+type TabMode = "measures" | "llm";
+
+interface SemanticModelDetail {
   id: string;
   name: string;
   description?: string | null;
-  sourceType: SourceType;
+  sourceType?: string;
   status: string;
   version: string | number;
-  updatedAt?: string | null;
 }
 
-interface ModelsListResponse {
-  items?: SemanticModelItem[];
-  total?: number;
+interface LlmContextResponse {
+  measures: unknown[];
+  glossary: unknown[];
+  [key: string]: unknown;
 }
 
-const SOURCE_OPTIONS: { value: SourceType; label: string }[] = [
-  { value: "POWER_BI", label: "Power BI" },
-  { value: "BIGQUERY", label: "BigQuery" },
-  { value: "OTHER", label: "Other" },
-];
+const DEFAULT_PAGE_SIZE = 10;
+const PAGE_SIZE_PRESETS = [10, 20, 50, 100] as const;
 
-const SOURCE_LABEL: Record<SourceType, string> = {
-  POWER_BI: "Power BI",
-  BIGQUERY: "BigQuery",
-  OTHER: "Other",
-};
-
-const EMPTY = {
+const EMPTY_MEASURE = {
   name: "",
+  expression: "",
   description: "",
+  businessDefinition: "",
+  synonyms: "",
 };
 
-const PAGE_LIMIT = 12;
+function splitSynonyms(raw: string): string[] {
+  return raw
+    .split(/[,\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
-export default function ModelsIndexScreen({
-  onSelectModel,
+function matchesQuery(value: unknown, query: string): boolean {
+  if (!query) return true;
+  if (value == null) return false;
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return String(value).toLowerCase().includes(query);
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => matchesQuery(item, query));
+  }
+  if (typeof value === "object") {
+    return Object.values(value).some((v) => matchesQuery(v, query));
+  }
+  return false;
+}
+
+export default function ModelDetailScreen({
+  modelId,
+  onDeleted,
 }: {
-  onSelectModel?: (modelId: string) => void;
+  modelId: string;
+  onDeleted?: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const { orgId, canAdmin, role } = useOrg();
+  const { orgId, canAdmin: orgCanAdmin, role } = useOrg();
 
   const normalizedRole = String(role ?? "").toUpperCase();
   const canEdit =
-    canAdmin ||
+    orgCanAdmin ||
     normalizedRole === "EDITOR" ||
     normalizedRole === "ADMIN" ||
     normalizedRole === "OWNER";
+  const canAdmin =
+    orgCanAdmin || normalizedRole === "ADMIN" || normalizedRole === "OWNER";
 
+  const [tab, setTab] = useState<TabMode>("measures");
+  const [measureSearch, setMeasureSearch] = useState("");
+  const [llmSearch, setLlmSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
+
   const [open, setOpen] = useState(false);
-  const [sourceType, setSourceType] = useState<SourceType>("POWER_BI");
-  const form = useForm(EMPTY);
+  const [editing, setEditing] = useState<Measure | null>(null);
+  const form = useForm(EMPTY_MEASURE);
   const { setValues } = form;
   const v = form.values;
 
-  const modelsQuery = useOrgQuery<ModelsListResponse>(
+  const modelQuery = useOrgQuery<SemanticModelDetail>(
     orgId,
-    `/models?page=${page}&limit=${PAGE_LIMIT}`,
+    `/models/${modelId}`,
+  );
+
+  const measuresQuery = useOrgQuery<Measure[]>(
+    orgId,
+    `/models/${modelId}/measures`,
     {
-      select: (raw) => {
-        if (raw && typeof raw === "object" && "items" in raw) {
-          return raw as ModelsListResponse;
-        }
-        return { items: asList<SemanticModelItem>(raw) };
-      },
+      select: (raw) => asList<Measure>(raw),
+    },
+  );
+
+  const llmQuery = useOrgQuery<LlmContextResponse>(
+    orgId,
+    `/models/${modelId}/llm-context`,
+    {
+      enabled: tab === "llm",
     },
   );
 
   useEffect(() => {
     if (!open) return;
-    setValues(EMPTY);
-    setSourceType("POWER_BI");
-  }, [open, setValues]);
-
-  const items = modelsQuery.data?.items ?? [];
-  const total = modelsQuery.data?.total ?? items.length;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
+    if (!editing) {
+      setValues(EMPTY_MEASURE);
+      return;
+    }
+    setValues({
+      name: editing.name ?? "",
+      expression: editing.expression ?? "",
+      description: editing.description ?? "",
+      businessDefinition: editing.businessDefinition ?? "",
+      synonyms: editing.synonyms?.join(", ") ?? "",
+    });
+  }, [open, editing, setValues]);
 
   const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: qk.model(orgId, modelId) });
     void queryClient.invalidateQueries({
-      queryKey: qk.feature(orgId, "/models"),
+      queryKey: qk.measures(orgId, modelId),
     });
-    void queryClient.invalidateQueries({
-      queryKey: qk.models(orgId, page),
-    });
+    void queryClient.invalidateQueries({ queryKey: qk.llm(orgId, modelId) });
   };
 
-  const create = useMutation({
-    mutationFn: () => {
-      const description = trimmedOrUndefined(v.description);
-      return http<SemanticModelItem>("POST", `${orgPath(orgId)}/models`, {
-        name: v.name.trim(),
-        sourceType,
-        ...(description ? { description } : {}),
+  const approveModel = useMutation({
+    mutationFn: () => api.approveModel(orgId, modelId),
+    onSuccess: () => {
+      refresh();
+      void queryClient.invalidateQueries({ queryKey: qk.models(orgId) });
+      toast.show({ message: t("Model approved") });
+    },
+    onError: (error) => toast.show({ message: errorMessage(error) }),
+  });
+
+  const deleteModel = useMutation({
+    mutationFn: () => api.deleteModel(orgId, modelId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: qk.models(orgId) });
+      toast.show({ message: t("Model deleted") });
+      onDeleted?.();
+    },
+    onError: (error) => toast.show({ message: errorMessage(error) }),
+  });
+
+  const approval = useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) =>
+      api.setMeasureApproval(orgId, modelId, id, on),
+    onSuccess: (_data, vars) => {
+      refresh();
+      toast.show({
+        message: vars.on ? t("Measure approved") : t("Approval revoked"),
       });
     },
-    onSuccess: (created) => {
+    onError: (error) => toast.show({ message: errorMessage(error) }),
+  });
+
+  const deleteMeasure = useMutation({
+    mutationFn: (id: string) => api.deleteMeasure(orgId, modelId, id),
+    onSuccess: () => {
       refresh();
-      toast.show({ message: t("Model created") });
+      toast.show({ message: t("Measure deleted") });
+    },
+    onError: (error) => toast.show({ message: errorMessage(error) }),
+  });
+
+  const saveMeasure = useMutation({
+    mutationFn: () => {
+      const payload: MeasureInput = {
+        name: v.name.trim(),
+        expression: v.expression.trim(),
+        description: v.description.trim(),
+        businessDefinition: v.businessDefinition.trim(),
+        synonyms: splitSynonyms(v.synonyms),
+      };
+      return editing
+        ? api.updateMeasure(orgId, modelId, editing.id, payload)
+        : api.createMeasure(orgId, modelId, payload);
+    },
+    onSuccess: () => {
+      refresh();
+      toast.show({
+        message: editing
+          ? editing.approved
+            ? t("Saved — approval revoked, needs re-review")
+            : t("Measure saved")
+          : t("Measure added"),
+      });
       setOpen(false);
-      setPage(1);
-      onSelectModel?.(created.id);
     },
   });
 
+  const askDeleteModel = async () => {
+    const confirmed = await confirm({
+      title: t("Delete"),
+      message: t("this model and all its measures"),
+      confirmLabel: t("Delete"),
+      cancelLabel: t("Cancel"),
+      destructive: true,
+    });
+    if (confirmed) deleteModel.mutate();
+  };
+
+  const askDeleteMeasure = async (item: Measure) => {
+    const confirmed = await confirm({
+      title: t("Delete"),
+      message: `"${item.name}"`,
+      confirmLabel: t("Delete"),
+      cancelLabel: t("Cancel"),
+      destructive: true,
+    });
+    if (confirmed) deleteMeasure.mutate(item.id);
+  };
+
   const startCreate = () => {
+    setEditing(null);
     setOpen(true);
   };
 
+  const startEdit = (item: Measure) => {
+    setEditing(item);
+    setOpen(true);
+  };
+
+  const list = measuresQuery.data ?? [];
+  const approvedCount = useMemo(
+    () => list.filter((m) => m.approved).length,
+    [list],
+  );
+
+  const normalizedMeasureSearch = measureSearch.trim().toLowerCase();
+  const filteredList = useMemo(() => {
+    if (!normalizedMeasureSearch) return list;
+    return list.filter(
+      (m) =>
+        matchesQuery(m.name, normalizedMeasureSearch) ||
+        matchesQuery(m.description, normalizedMeasureSearch) ||
+        matchesQuery(m.expression, normalizedMeasureSearch) ||
+        matchesQuery(m.businessDefinition, normalizedMeasureSearch) ||
+        matchesQuery(m.synonyms, normalizedMeasureSearch),
+    );
+  }, [list, normalizedMeasureSearch]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredList.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+
+  useEffect(() => {
+    setPage(1);
+  }, [normalizedMeasureSearch]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const paginatedMeasures = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredList.slice(start, start + pageSize);
+  }, [filteredList, currentPage, pageSize]);
+
+  const rangeStart =
+    filteredList.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(filteredList.length, currentPage * pageSize);
+
+  const normalizedLlmSearch = llmSearch.trim().toLowerCase();
+  const filteredLlmPayload = useMemo(() => {
+    if (!llmQuery.data) return null;
+    if (!normalizedLlmSearch) return llmQuery.data;
+    return {
+      ...llmQuery.data,
+      measures: llmQuery.data.measures.filter((m) =>
+        matchesQuery(m, normalizedLlmSearch),
+      ),
+      glossary: llmQuery.data.glossary.filter((g) =>
+        matchesQuery(g, normalizedLlmSearch),
+      ),
+    };
+  }, [llmQuery.data, normalizedLlmSearch]);
+
+  const model = modelQuery.data;
+  const llmJson = filteredLlmPayload
+    ? JSON.stringify(filteredLlmPayload, null, 2)
+    : "";
+
   return (
     <>
-      <Screen<SemanticModelItem>
-        title={t("Semantic models")}
-        description={t(
-          "Power BI and warehouse models whose measures you govern.",
-        )}
+      <Screen<Measure>
+        title={model?.name ?? t("Semantic model")}
+        description={
+          model
+            ? model.description?.trim() || t("No description")
+            : t("Loading model details...")
+        }
         actions={
-          canEdit
+          canEdit && tab === "measures"
             ? [
                 {
                   icon: icons.plus,
-                  label: t("New model"),
+                  label: t("Add measure"),
                   onPress: startCreate,
                 },
               ]
             : []
         }
-        refreshing={modelsQuery.isRefetching}
-        onRefresh={() => void modelsQuery.refetch()}
+        refreshing={
+          modelQuery.isRefetching ||
+          measuresQuery.isRefetching ||
+          (tab === "llm" && llmQuery.isRefetching)
+        }
+        onRefresh={() => {
+          void modelQuery.refetch();
+          void measuresQuery.refetch();
+          if (tab === "llm") void llmQuery.refetch();
+        }}
         list={{
-          data: items,
+          data: tab === "measures" ? paginatedMeasures : [],
           keyExtractor: (item) => item.id,
           renderItem: (item) => (
             <Card>
@@ -169,110 +356,328 @@ export default function ModelsIndexScreen({
                   <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
                     {item.name}
                   </Text>
-                  <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
-                    {t(SOURCE_LABEL[item.sourceType] ?? item.sourceType)} · v
-                    {item.version}
-                  </Text>
+                  {item.description ? (
+                    <Text className="mt-0.5 text-[13px] text-muted-foreground">
+                      {item.description}
+                    </Text>
+                  ) : null}
                 </View>
-                <StatusBadge status={item.status} label={t(item.status)} />
+                <StatusBadge
+                  status={item.approved ? "APPROVED" : "PENDING"}
+                  label={item.approved ? t("Approved") : t("Pending review")}
+                />
               </View>
 
-              <Body muted>
-                {item.description?.trim()
-                  ? item.description
-                  : t("No description")}
-              </Body>
+              <View className="rounded-md bg-muted p-3">
+                <Text className="font-mono text-[12px] leading-[18px] text-foreground">
+                  {item.expression}
+                </Text>
+              </View>
 
-              {item.updatedAt ? (
-                <KeyValue
-                  label={t("Updated")}
-                  value={formatDate(item.updatedAt, i18n.language)}
-                />
-              ) : null}
+              <KeyValue
+                label={t("Business definition")}
+                value={item.businessDefinition || "—"}
+              />
+              <KeyValue
+                label={t("Synonyms")}
+                value={item.synonyms?.length ? item.synonyms.join(", ") : "—"}
+              />
 
-              {onSelectModel ? (
-                <View className="flex-row flex-wrap gap-stack">
+              <View className="flex-row flex-wrap gap-stack">
+                {canAdmin ? (
                   <Btn
                     small
                     variant="secondary"
-                    label={t("Open model")}
-                    onPress={() => onSelectModel(item.id)}
+                    label={item.approved ? t("Revoke") : t("Approve")}
+                    icon={icons.key}
+                    loading={
+                      approval.isPending && approval.variables?.id === item.id
+                    }
+                    onPress={() =>
+                      approval.mutate({ id: item.id, on: !item.approved })
+                    }
                   />
-                </View>
-              ) : null}
+                ) : null}
+                {canEdit ? (
+                  <Btn
+                    small
+                    variant="secondary"
+                    label={t("Edit")}
+                    icon={icons.edit}
+                    onPress={() => startEdit(item)}
+                  />
+                ) : null}
+                {canAdmin ? (
+                  <Btn
+                    small
+                    variant="ghost"
+                    label={t("Delete")}
+                    icon={icons.trash}
+                    onPress={() => void askDeleteMeasure(item)}
+                  />
+                ) : null}
+              </View>
             </Card>
           ),
-          empty: modelsQuery.isLoading ? (
-            <SkeletonRows />
-          ) : modelsQuery.error ? undefined : (
-            <EmptyState
-              icon={icons.key}
-              title={t("No semantic models")}
-              hint={t("Add a model, then define and approve its measures.")}
-              action={
-                canEdit ? (
+          empty:
+            tab === "llm" ? undefined : measuresQuery.isLoading ? (
+              <SkeletonRows />
+            ) : measuresQuery.error ? undefined : list.length > 0 &&
+              filteredList.length === 0 ? (
+              <EmptyState
+                icon={icons.key}
+                title={t("No matching measures")}
+                hint={t(
+                  'No measures matched "{{query}}". Try another search term.',
+                  { query: measureSearch.trim() },
+                )}
+                action={
                   <Btn
-                    label={t("New model")}
-                    icon={icons.plus}
-                    onPress={startCreate}
+                    variant="secondary"
+                    label={t("Clear search")}
+                    onPress={() => setMeasureSearch("")}
                   />
-                ) : undefined
-              }
-            />
-          ),
+                }
+              />
+            ) : (
+              <EmptyState
+                icon={icons.key}
+                title={t("No measures")}
+                hint={t(
+                  "Add DAX or SQL measures with a business definition and synonyms.",
+                )}
+                action={
+                  canEdit ? (
+                    <Btn
+                      label={t("Add measure")}
+                      icon={icons.plus}
+                      onPress={startCreate}
+                    />
+                  ) : undefined
+                }
+              />
+            ),
         }}
       >
-        {modelsQuery.error ? (
+        {modelQuery.error ? (
           <ErrorBox
-            message={errorMessage(modelsQuery.error)}
+            message={errorMessage(modelQuery.error)}
             retryLabel={t("Retry")}
-            onRetry={() => void modelsQuery.refetch()}
+            onRetry={() => void modelQuery.refetch()}
           />
         ) : null}
 
-        {totalPages > 1 ? (
+        {model ? (
           <Card>
-            <View className="flex-row items-center justify-between gap-stack">
-              <Btn
-                small
-                variant="secondary"
-                label={t("Previous")}
-                disabled={page <= 1 || modelsQuery.isFetching}
-                onPress={() => setPage((prev) => Math.max(1, prev - 1))}
-              />
-              <Text className="text-[13px] text-muted-foreground">
-                {t("Page")} {page} {t("of")} {totalPages}
-              </Text>
-              <Btn
-                small
-                variant="secondary"
-                label={t("Next")}
-                disabled={page >= totalPages || modelsQuery.isFetching}
-                onPress={() =>
-                  setPage((prev) => Math.min(totalPages, prev + 1))
-                }
-              />
+            <View className="flex-row items-center justify-between gap-item">
+              <View className="flex-row items-center gap-2">
+                <StatusBadge status={model.status} label={t(model.status)} />
+                <Text className="font-mono text-[12px] text-muted-foreground">
+                  v{model.version}
+                </Text>
+              </View>
+              {canAdmin ? (
+                <View className="flex-row flex-wrap gap-stack">
+                  {model.status !== "APPROVED" &&
+                  model.status !== t("Approved") ? (
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Approve model")}
+                      icon={icons.key}
+                      loading={approveModel.isPending}
+                      onPress={() => approveModel.mutate()}
+                    />
+                  ) : null}
+                  <Btn
+                    small
+                    variant="ghost"
+                    label={t("Delete")}
+                    icon={icons.trash}
+                    loading={deleteModel.isPending}
+                    onPress={() => void askDeleteModel()}
+                  />
+                </View>
+              ) : null}
             </View>
           </Card>
         ) : null}
+
+        <Chips
+          label={t("Section")}
+          options={[
+            {
+              value: "measures" as TabMode,
+              label: `${t("Measures")} (${approvedCount}/${list.length})`,
+            },
+            {
+              value: "llm" as TabMode,
+              label: t("LLM context"),
+            },
+          ]}
+          value={tab}
+          onChange={setTab}
+        />
+
+        {tab === "measures" ? (
+          <>
+            <Body muted>
+              {t(
+                "Editing a measure revokes its approval. Only approved measures reach the LLM.",
+              )}
+            </Body>
+
+            {measuresQuery.error ? (
+              <ErrorBox
+                message={errorMessage(measuresQuery.error)}
+                retryLabel={t("Retry")}
+                onRetry={() => void measuresQuery.refetch()}
+              />
+            ) : null}
+
+            {list.length > 0 ? (
+              <Card>
+                <Field
+                  label={t("Search measures")}
+                  value={measureSearch}
+                  onChangeText={setMeasureSearch}
+                  placeholder={t(
+                    "Search by name, DAX/SQL expression, definition, description, or synonym...",
+                  )}
+                />
+                {measureSearch ? (
+                  <Btn
+                    small
+                    variant="ghost"
+                    label={t("Clear search")}
+                    onPress={() => setMeasureSearch("")}
+                  />
+                ) : null}
+
+                <Body muted>
+                  {t("Showing")} {rangeStart}–{rangeEnd} {t("of")}{" "}
+                  {filteredList.length}{" "}
+                  {filteredList.length === 1 ? t("measure") : t("measures")}
+                  {normalizedMeasureSearch
+                    ? ` (${t("filtered from")} ${list.length})`
+                    : ""}
+                </Body>
+
+                <Chips
+                  label={t("Per page:")}
+                  options={PAGE_SIZE_PRESETS.map((preset) => ({
+                    value: String(preset),
+                    label: String(preset),
+                  }))}
+                  value={String(pageSize)}
+                  onChange={(value) => {
+                    setPageSize(Number(value));
+                    setPage(1);
+                  }}
+                />
+                {totalPages > 1 ? (
+                  <View className="flex-row items-center justify-between gap-stack">
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Previous")}
+                      disabled={currentPage <= 1}
+                      onPress={() => setPage((p) => Math.max(1, p - 1))}
+                    />
+                    <Text className="text-[13px] text-muted-foreground">
+                      {t("Page")} {currentPage} {t("of")} {totalPages}
+                    </Text>
+                    <Btn
+                      small
+                      variant="secondary"
+                      label={t("Next")}
+                      disabled={currentPage >= totalPages}
+                      onPress={() =>
+                        setPage((p) => Math.min(totalPages, p + 1))
+                      }
+                    />
+                  </View>
+                ) : null}
+              </Card>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {llmQuery.error ? (
+              <ErrorBox
+                message={errorMessage(llmQuery.error)}
+                retryLabel={t("Retry")}
+                onRetry={() => void llmQuery.refetch()}
+              />
+            ) : llmQuery.isLoading ? (
+              <SkeletonRows />
+            ) : llmQuery.data && filteredLlmPayload ? (
+              <Card>
+                <Field
+                  label={t("Search LLM context")}
+                  value={llmSearch}
+                  onChangeText={setLlmSearch}
+                  placeholder={t(
+                    "Search measures, expressions, glossary terms, definitions, or synonyms...",
+                  )}
+                />
+                {llmSearch ? (
+                  <Btn
+                    small
+                    variant="ghost"
+                    label={t("Clear search")}
+                    onPress={() => setLlmSearch("")}
+                  />
+                ) : null}
+
+                <Body muted>
+                  {filteredLlmPayload.measures.length}
+                  {normalizedLlmSearch
+                    ? `/${llmQuery.data.measures.length}`
+                    : ""}{" "}
+                  {t("approved measures and")}{" "}
+                  {filteredLlmPayload.glossary.length}
+                  {normalizedLlmSearch
+                    ? `/${llmQuery.data.glossary.length}`
+                    : ""}{" "}
+                  {t("glossary terms — the exact payload served to your LLM.")}
+                </Body>
+                <ScrollView
+                  horizontal
+                  className="max-h-96 rounded-md bg-muted p-3"
+                >
+                  <Text className="font-mono text-[12px] leading-[18px] text-foreground">
+                    {llmJson}
+                  </Text>
+                </ScrollView>
+              </Card>
+            ) : null}
+          </>
+        )}
       </Screen>
 
       <Sheet
         visible={open}
-        title={t("New semantic model")}
+        title={editing ? t("Edit measure") : t("Add measure")}
         onClose={() => setOpen(false)}
         footer={
           <Btn
-            label={t("Create")}
-            loading={create.isPending}
-            disabled={v.name.trim().length < 2}
-            onPress={() => create.mutate()}
+            label={t("Save")}
+            loading={saveMeasure.isPending}
+            disabled={!v.name.trim() || !v.expression.trim()}
+            onPress={() => saveMeasure.mutate()}
           />
         }
       >
-        {create.error ? (
+        {saveMeasure.error ? (
           <Banner tone="error">
-            {errorMessage(create.error, t("Unable to create model."))}
+            {errorMessage(saveMeasure.error, t("Unable to save measure."))}
+          </Banner>
+        ) : null}
+
+        {editing?.approved ? (
+          <Banner tone="info">
+            {t("Saving changes will revoke this measure's approval.")}
           </Banner>
         ) : null}
 
@@ -280,26 +685,39 @@ export default function ModelsIndexScreen({
           label={t("Name")}
           value={v.name}
           onChangeText={form.set("name")}
-          autoCapitalize="words"
-          maxLength={120}
+          maxLength={200}
         />
 
-        <Chips
-          label={t("Source")}
-          options={SOURCE_OPTIONS.map((option) => ({
-            value: option.value,
-            label: t(option.label),
-          }))}
-          value={sourceType}
-          onChange={setSourceType}
+        <Field
+          label={t("Expression (DAX / SQL)")}
+          value={v.expression}
+          onChangeText={form.set("expression")}
+          multiline
+          mono
+          placeholder={t("SUM ( Sales[Amount] )")}
         />
 
         <Field
           label={t("Description")}
           value={v.description}
           onChangeText={form.set("description")}
+          maxLength={2000}
+        />
+
+        <Field
+          label={t("Business definition")}
+          value={v.businessDefinition}
+          onChangeText={form.set("businessDefinition")}
           multiline
           maxLength={2000}
+        />
+
+        <Field
+          label={t("Synonyms")}
+          value={v.synonyms}
+          onChangeText={form.set("synonyms")}
+          placeholder={t("revenue, sales, turnover")}
+          hint={t("Comma-separated")}
         />
       </Sheet>
     </>
