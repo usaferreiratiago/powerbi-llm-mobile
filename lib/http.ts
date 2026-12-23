@@ -1,4 +1,4 @@
-// HTTP client for the AI Governance Platform (NestJS) API.
+// HTTP client for the PowerBI-llm (NestJS) API.
 import i18n from "@/src/i18n";
 
 import { session } from "./session";
