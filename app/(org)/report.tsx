@@ -161,7 +161,7 @@ export default function ReportScreen() {
     onSuccess: () => {
       setPageIndex(0);
       setShowJson(false);
-      toast.show({ message: t("Fabric layout generated.") });
+      toast.show({ message: t("Fabric layout generated") });
     },
   });
 
