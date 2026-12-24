@@ -3,9 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Redirect } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 
-import { useForm } from "@/features/hooks";
 import {
   Banner,
   Body,
@@ -47,7 +46,7 @@ interface AuditPage {
 }
 
 type FilterKey = "action" | "entity" | "entityId" | "actorId" | "from" | "to";
-type FilterValues = Record<FilterKey, string> & Record<string, string>;
+type FilterValues = Record<FilterKey, string>;
 
 const EMPTY_FILTERS: FilterValues = {
   action: "",
@@ -98,7 +97,7 @@ function normalizeAuditPage(
   return { items, total, totalPages };
 }
 
-function sanitizeFilters(values: Record<string, string>): FilterValues {
+function sanitizeFilters(values: FilterValues): FilterValues {
   return {
     action: (values.action ?? "").trim(),
     entity: (values.entity ?? "").trim(),
@@ -115,16 +114,15 @@ export default function AuditScreen() {
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterError, setFilterError] = useState<string | null>(null);
-  const draft = useForm(EMPTY_FILTERS);
-  const { setValues: setDraftValues, reset: resetDraft } = draft;
+  const [draft, setDraft] = useState<FilterValues>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<FilterValues>(EMPTY_FILTERS);
 
   useEffect(() => {
     setPage(1);
     setApplied(EMPTY_FILTERS);
-    resetDraft();
+    setDraft(EMPTY_FILTERS);
     setFilterError(null);
-  }, [orgId, resetDraft]);
+  }, [orgId]);
 
   const appliedKey = useMemo(() => JSON.stringify(applied), [applied]);
 
@@ -163,14 +161,18 @@ export default function AuditScreen() {
   const totalPages = query.data?.totalPages ?? 1;
   const activeFilters = Object.values(applied).filter(Boolean).length;
 
+  const updateDraft = (key: FilterKey) => (value: string) => {
+    setDraft((prev) => ({ ...prev, [key]: value }));
+  };
+
   const openFilters = () => {
-    setDraftValues(applied);
+    setDraft({ ...applied });
     setFilterError(null);
     setFiltersOpen(true);
   };
 
   const applyFilters = () => {
-    const cleaned = sanitizeFilters(draft.values);
+    const cleaned = sanitizeFilters(draft);
     const fromIso = cleaned.from ? toIsoTimestamp(cleaned.from, false) : null;
     const toIso = cleaned.to ? toIsoTimestamp(cleaned.to, true) : null;
 
@@ -194,12 +196,15 @@ export default function AuditScreen() {
   };
 
   const clearFilters = () => {
-    resetDraft();
+    setDraft(EMPTY_FILTERS);
     setFilterError(null);
     setApplied(EMPTY_FILTERS);
     setPage(1);
     setFiltersOpen(false);
   };
+
+  const dateKeyboardType =
+    Platform.OS === "ios" ? "numbers-and-punctuation" : "default";
 
   return (
     <>
@@ -328,46 +333,58 @@ export default function AuditScreen() {
         {filterError ? <Banner tone="error">{filterError}</Banner> : null}
         <Field
           label={t("Action")}
-          value={draft.values.action}
-          onChangeText={draft.set("action")}
+          value={draft.action}
+          onChangeText={updateDraft("action")}
           mono
+          editable
+          autoCapitalize="none"
           autoCorrect={false}
         />
         <Field
           label={t("Entity")}
-          value={draft.values.entity}
-          onChangeText={draft.set("entity")}
+          value={draft.entity}
+          onChangeText={updateDraft("entity")}
           mono
+          editable
+          autoCapitalize="none"
           autoCorrect={false}
         />
         <Field
           label={t("Entity ID")}
-          value={draft.values.entityId}
-          onChangeText={draft.set("entityId")}
+          value={draft.entityId}
+          onChangeText={updateDraft("entityId")}
           mono
+          editable
+          autoCapitalize="none"
           autoCorrect={false}
         />
         <Field
           label={t("Actor ID")}
-          value={draft.values.actorId}
-          onChangeText={draft.set("actorId")}
+          value={draft.actorId}
+          onChangeText={updateDraft("actorId")}
           mono
+          editable
+          autoCapitalize="none"
           autoCorrect={false}
         />
         <Field
           label={t("From")}
-          value={draft.values.from}
-          onChangeText={draft.set("from")}
+          value={draft.from}
+          onChangeText={updateDraft("from")}
           placeholder="YYYY-MM-DD"
-          keyboardType="numbers-and-punctuation"
+          keyboardType={dateKeyboardType}
+          editable
+          autoCapitalize="none"
           autoCorrect={false}
         />
         <Field
           label={t("To")}
-          value={draft.values.to}
-          onChangeText={draft.set("to")}
+          value={draft.to}
+          onChangeText={updateDraft("to")}
           placeholder="YYYY-MM-DD"
-          keyboardType="numbers-and-punctuation"
+          keyboardType={dateKeyboardType}
+          editable
+          autoCapitalize="none"
           autoCorrect={false}
         />
       </Sheet>
