@@ -2,7 +2,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { VIEWER_SAMPLE_LAYOUT_JSON } from "@/features/samples";
@@ -164,6 +164,10 @@ function normalizeRenderedLayout(raw: RenderedLayout): RenderedLayout {
 export default function ReportViewerScreen() {
   const { t } = useTranslation();
   const toast = useToast();
+  const { width } = useWindowDimensions();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const [rawJson, setRawJson] = useState(VIEWER_SAMPLE_LAYOUT_JSON);
   const [sourceFileName, setSourceFileName] = useState(
@@ -263,26 +267,51 @@ export default function ReportViewerScreen() {
       description={t("Microsoft Fabric Report Layout Viewer")}
     >
       <Card>
-        <SectionTitle detail={sourceFileName}>
-          {t("Report Layout JSON Source")}
-        </SectionTitle>
-        <View className="flex-row flex-wrap gap-stack">
-          <Btn
-            small
-            variant="secondary"
-            label={t("Upload Layout JSON")}
-            icon={icons.upload}
-            disabled={render.isPending}
-            onPress={() => void upload()}
-          />
-          <Btn
-            small
-            variant="ghost"
-            label={showEditor ? t("Hide Layout JSON") : t("Edit Layout JSON")}
-            icon={icons.edit}
-            onPress={() => setShowEditor((prev) => !prev)}
-          />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide
+              ? "flex-row flex-wrap items-center justify-between"
+              : "flex-col",
+          )}
+        >
+          <View className="min-w-0 flex-1">
+            <SectionTitle detail={sourceFileName}>
+              {t("Report Layout JSON Source")}
+            </SectionTitle>
+          </View>
+          <View className="flex-row flex-wrap gap-stack">
+            <Btn
+              small
+              variant="secondary"
+              label={t("Upload Layout JSON")}
+              icon={icons.upload}
+              disabled={render.isPending}
+              onPress={() => void upload()}
+            />
+            <Btn
+              small
+              variant="ghost"
+              label={showEditor ? t("Hide Layout JSON") : t("Edit Layout JSON")}
+              icon={icons.edit}
+              onPress={() => setShowEditor((prev) => !prev)}
+            />
+            <Btn
+              small
+              label={t("Render Layout")}
+              icon={icons.play}
+              loading={render.isPending}
+              disabled={render.isPending || !rawJson.trim()}
+              onPress={() =>
+                render.mutate({
+                  pageName: pageName || undefined,
+                  bookmarkName: bookmarkName || undefined,
+                })
+              }
+            />
+          </View>
         </View>
+
         {showEditor ? (
           <Field
             label="JSON"
@@ -298,257 +327,329 @@ export default function ReportViewerScreen() {
             className="max-h-[320px]"
           />
         ) : null}
+
         {render.error ? (
           <Banner tone="error">{errorMessage(render.error)}</Banner>
         ) : null}
-        <Btn
-          label={t("Render Layout")}
-          icon={icons.play}
-          loading={render.isPending}
-          disabled={render.isPending || !rawJson.trim()}
-          onPress={() =>
-            render.mutate({
-              pageName: pageName || undefined,
-              bookmarkName: bookmarkName || undefined,
-            })
-          }
-        />
+
+        {!isTabletOrWide ? (
+          <Btn
+            label={t("Render Layout")}
+            icon={icons.play}
+            loading={render.isPending}
+            disabled={render.isPending || !rawJson.trim()}
+            onPress={() =>
+              render.mutate({
+                pageName: pageName || undefined,
+                bookmarkName: bookmarkName || undefined,
+              })
+            }
+          />
+        ) : null}
       </Card>
 
       {rendered && page ? (
         <>
           <Card>
-            <View className="flex-row items-start gap-item">
-              <View className="flex-1">
-                <SectionTitle detail={rendered.summary}>
-                  {rendered.reportName}
-                </SectionTitle>
-              </View>
-              <Badge
-                label={
-                  rendered.aiUsed ? t("AI Generated") : t("TMDL Heuristic")
-                }
-                tone={rendered.aiUsed ? "success" : "neutral"}
-              />
-            </View>
-            <KeyValue
-              label={t("Type")}
-              value={t(
-                rendered.artifactType === "dashboard" ? "Dashboard" : "Report",
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide
+                  ? "flex-row flex-wrap items-start justify-between"
+                  : "flex-col",
               )}
-            />
-            <KeyValue
-              label={t("Model")}
-              value={rendered.semanticModelId ?? t("None")}
-              mono
-            />
+            >
+              <View className="flex-row min-w-0 flex-1 items-start gap-item">
+                <View className="min-w-0 flex-1">
+                  <SectionTitle detail={rendered.summary}>
+                    {rendered.reportName}
+                  </SectionTitle>
+                </View>
+                <Badge
+                  label={
+                    rendered.aiUsed ? t("AI Generated") : t("TMDL Heuristic")
+                  }
+                  tone={rendered.aiUsed ? "success" : "neutral"}
+                />
+              </View>
+              <View
+                className={cn(
+                  "gap-item",
+                  isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
+                )}
+              >
+                <KeyValue
+                  label={t("Type")}
+                  value={t(
+                    rendered.artifactType === "dashboard"
+                      ? "Dashboard"
+                      : "Report",
+                  )}
+                />
+                <KeyValue
+                  label={t("Model")}
+                  value={rendered.semanticModelId ?? t("None")}
+                  mono
+                />
+              </View>
+            </View>
           </Card>
 
-          {rendered.availablePages.length > 1 ? (
-            <Chips
-              label={t("Page")}
-              options={rendered.availablePages.map((item) => ({
-                value: item.name,
-                label: `${item.displayName || item.name} (${item.visualCount})`,
-              }))}
-              value={page.name}
-              onChange={(value) => {
-                setPageName(value);
-                render.mutate({
-                  pageName: value,
-                  bookmarkName: bookmarkName || undefined,
-                });
-              }}
-            />
-          ) : null}
-
-          {rendered.availableBookmarks.length > 0 ? (
-            <Chips
-              label={t("Bookmark")}
-              options={[
-                { value: "", label: t("Default State") },
-                ...rendered.availableBookmarks.map((item) => ({
-                  value: item.name,
-                  label: item.displayName || item.name,
-                })),
-              ]}
-              value={bookmarkName}
-              onChange={(value) => {
-                setBookmarkName(value);
-                render.mutate({
-                  pageName: pageName || undefined,
-                  bookmarkName: value || undefined,
-                });
-              }}
-            />
-          ) : null}
-
-          <Card>
-            <SectionTitle
-              detail={`${page.width} × ${page.height} · ${page.visibleVisualCount}/${page.visualCount} ${t("visible")}`}
-            >
-              {t("Canvas")}
-            </SectionTitle>
+          {(rendered.availablePages.length > 1 ||
+            rendered.availableBookmarks.length > 0) && (
             <View
-              accessibilityLabel={t("Canvas")}
-              className="relative overflow-hidden rounded-control border-hairline border-border bg-muted"
-              style={{
-                aspectRatio:
-                  page.width > 0 && page.height > 0
-                    ? page.width / page.height
-                    : 16 / 9,
-              }}
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
             >
-              {visibleVisuals.map((visual) => {
-                const isActive = visual.name === visualName;
-                return (
-                  <Pressable
-                    key={visual.name}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isActive }}
-                    accessibilityLabel={visual.title || visual.name}
-                    onPress={() => setVisualName(visual.name)}
-                    className={cn(
-                      "absolute overflow-hidden rounded-sm border bg-card p-[2px]",
-                      isActive ? "border-primary" : "border-border",
-                    )}
-                    style={{
-                      left: `${visual.normalizedBounds.leftPct}%`,
-                      top: `${visual.normalizedBounds.topPct}%`,
-                      width: `${visual.normalizedBounds.widthPct}%`,
-                      height: `${visual.normalizedBounds.heightPct}%`,
-                      zIndex: (visual.position?.z ?? 0) + 1,
+              {rendered.availablePages.length > 1 ? (
+                <View className={cn(isTabletOrWide && "min-w-[260px] flex-1")}>
+                  <Chips
+                    label={t("Page")}
+                    options={rendered.availablePages.map((item) => ({
+                      value: item.name,
+                      label: `${item.displayName || item.name} (${item.visualCount})`,
+                    }))}
+                    value={page.name}
+                    onChange={(value) => {
+                      setPageName(value);
+                      render.mutate({
+                        pageName: value,
+                        bookmarkName: bookmarkName || undefined,
+                      });
                     }}
-                  >
-                    <Text
-                      numberOfLines={1}
-                      className="font-body-medium text-[9px] leading-[12px] text-foreground"
-                    >
-                      {visual.title || visual.name}
-                    </Text>
-                    <Text
-                      numberOfLines={1}
-                      className="font-mono text-[8px] leading-[10px] text-muted-foreground"
-                    >
-                      {visual.visualType}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                  />
+                </View>
+              ) : null}
+
+              {rendered.availableBookmarks.length > 0 ? (
+                <View className={cn(isTabletOrWide && "min-w-[260px] flex-1")}>
+                  <Chips
+                    label={t("Bookmark")}
+                    options={[
+                      { value: "", label: t("Default State") },
+                      ...rendered.availableBookmarks.map((item) => ({
+                        value: item.name,
+                        label: item.displayName || item.name,
+                      })),
+                    ]}
+                    value={bookmarkName}
+                    onChange={(value) => {
+                      setBookmarkName(value);
+                      render.mutate({
+                        pageName: pageName || undefined,
+                        bookmarkName: value || undefined,
+                      });
+                    }}
+                  />
+                </View>
+              ) : null}
             </View>
-            {pageVisuals.length === 0 ? (
-              <Body muted>{t("No visuals defined on this page.")}</Body>
-            ) : null}
-            {pageVisuals.map((visual) => {
-              const active = visual.name === visualName;
-              return (
-                <Pressable
-                  key={visual.name}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={visual.title || visual.name}
-                  onPress={() => setVisualName(visual.name)}
+          )}
+          {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+          <View
+            className={cn(
+              "w-full gap-item",
+              isWide ? "flex-row items-start" : "flex-col",
+            )}
+          >
+            <View className={cn(isWide ? "min-w-0 flex-[1.55]" : "w-full")}>
+              <Card>
+                <SectionTitle
+                  detail={`${page.width} × ${page.height} · ${page.visibleVisualCount}/${page.visualCount} ${t("visible")}`}
+                >
+                  {t("Canvas")}
+                </SectionTitle>
+                <View
+                  accessibilityLabel={t("Canvas")}
+                  className="relative overflow-hidden rounded-control border-hairline border-border bg-muted"
+                  style={{
+                    aspectRatio:
+                      page.width > 0 && page.height > 0
+                        ? page.width / page.height
+                        : 16 / 9,
+                  }}
+                >
+                  {visibleVisuals.map((visual) => {
+                    const isActive = visual.name === visualName;
+                    return (
+                      <Pressable
+                        key={visual.name}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isActive }}
+                        accessibilityLabel={visual.title || visual.name}
+                        onPress={() => setVisualName(visual.name)}
+                        className={cn(
+                          "absolute overflow-hidden rounded-sm border bg-card p-[2px]",
+                          isActive ? "border-primary" : "border-border",
+                        )}
+                        style={{
+                          left: `${visual.normalizedBounds.leftPct}%`,
+                          top: `${visual.normalizedBounds.topPct}%`,
+                          width: `${visual.normalizedBounds.widthPct}%`,
+                          height: `${visual.normalizedBounds.heightPct}%`,
+                          zIndex: (visual.position?.z ?? 0) + 1,
+                        }}
+                      >
+                        <Text
+                          numberOfLines={1}
+                          className="font-body-medium text-[9px] leading-[12px] text-foreground"
+                        >
+                          {visual.title || visual.name}
+                        </Text>
+                        <Text
+                          numberOfLines={1}
+                          className="font-mono text-[8px] leading-[10px] text-muted-foreground"
+                        >
+                          {visual.visualType}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {pageVisuals.length === 0 ? (
+                  <Body muted>{t("No visuals defined on this page.")}</Body>
+                ) : null}
+                <View
                   className={cn(
-                    "min-h-[48px] flex-row items-center gap-item rounded-control border-hairline px-[12px] py-stack",
-                    active
-                      ? "border-foreground bg-secondary"
-                      : "border-border active:bg-secondary",
+                    "gap-stack",
+                    isTabletOrWide && !isWide
+                      ? "flex-row flex-wrap"
+                      : "flex-col",
                   )}
                 >
-                  <View className="flex-1">
-                    <Text className="font-body-medium text-[14px] leading-[20px] text-foreground">
-                      {visual.title || visual.name}
-                    </Text>
-                    <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
-                      {visual.visualType}
-                    </Text>
-                  </View>
-                  {visual.visibility === "hidden" ? (
-                    <Badge label={t("Hidden")} />
-                  ) : null}
-                </Pressable>
-              );
-            })}
-          </Card>
+                  {pageVisuals.map((visual) => {
+                    const active = visual.name === visualName;
+                    return (
+                      <Pressable
+                        key={visual.name}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: active }}
+                        accessibilityLabel={visual.title || visual.name}
+                        onPress={() => setVisualName(visual.name)}
+                        className={cn(
+                          "min-h-[48px] flex-row items-center gap-item rounded-control border-hairline px-[12px] py-stack",
+                          isTabletOrWide &&
+                            !isWide &&
+                            "min-w-[260px] flex-1 basis-[48%]",
+                          active
+                            ? "border-foreground bg-secondary"
+                            : "border-border active:bg-secondary",
+                        )}
+                      >
+                        <View className="min-w-0 flex-1">
+                          <Text
+                            numberOfLines={1}
+                            className="font-body-medium text-[14px] leading-[20px] text-foreground"
+                          >
+                            {visual.title || visual.name}
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            className="font-mono text-[12px] leading-[16px] text-muted-foreground"
+                          >
+                            {visual.visualType}
+                          </Text>
+                        </View>
+                        {visual.visibility === "hidden" ? (
+                          <Badge label={t("Hidden")} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </Card>
+            </View>
 
-          {selected ? (
-            <Card>
-              <SectionTitle detail={selected.subtitle ?? undefined}>
-                {t("Selected Visual Container")}
-              </SectionTitle>
-              <KeyValue label={t("Item")} value={selected.name} mono />
-              <KeyValue label={t("Type")} value={selected.visualType} mono />
-              <KeyValue
-                label={t("Coords")}
-                value={`${selected.position.x}, ${selected.position.y}`}
-                mono
-              />
-              <KeyValue
-                label={t("Size")}
-                value={`${selected.position.width} × ${selected.position.height}`}
-                mono
-              />
-              <KeyValue
-                label={t("Generator")}
-                value={selected.howCreated ?? t("Manual")}
-              />
-              <KeyValue
-                label={t("Measures Bound")}
-                value={
-                  selected.measures.length
-                    ? bindingText(selected.measures)
-                    : t("None")
-                }
-                mono
-              />
-              <KeyValue
-                label={t("Categories / Columns Bound")}
-                value={
-                  selected.categories.length
-                    ? bindingText(selected.categories)
-                    : t("None")
-                }
-                mono
-              />
-            </Card>
-          ) : null}
-
-          <Card>
-            <SectionTitle
-              detail={rendered.semanticBindings.tables.join(", ") || undefined}
+            <View
+              className={cn(
+                isWide ? "min-w-0 flex-1 gap-item" : "w-full gap-item",
+              )}
             >
-              {t("Semantic Model Metadata")}
-            </SectionTitle>
-            <Body muted>{t("Measures")}</Body>
-            {rendered.semanticBindings.measures.length === 0 ? (
-              <Body muted>{t("None")}</Body>
-            ) : null}
-            {rendered.semanticBindings.measures.map((measure) => (
-              <KeyValue
-                key={`${measure.table}.${measure.name}`}
-                label={`${measure.table}[${measure.name}]`}
-                value={measure.expression ?? measure.description ?? "—"}
-                mono
-              />
-            ))}
-            <Body muted>{t("Columns")}</Body>
-            {rendered.semanticBindings.columns.length === 0 ? (
-              <Body muted>{t("None")}</Body>
-            ) : null}
-            {rendered.semanticBindings.columns.map((column) => (
-              <KeyValue
-                key={`${column.table}.${column.name}`}
-                label={`${column.table}[${column.name}]`}
-                value={column.dataType ?? column.description ?? "—"}
-                mono
-              />
-            ))}
-          </Card>
+              {selected ? (
+                <Card>
+                  <SectionTitle detail={selected.subtitle ?? undefined}>
+                    {t("Selected Visual Container")}
+                  </SectionTitle>
+                  <KeyValue label={t("Item")} value={selected.name} mono />
+                  <KeyValue
+                    label={t("Type")}
+                    value={selected.visualType}
+                    mono
+                  />
+                  <KeyValue
+                    label={t("Coords")}
+                    value={`${selected.position.x}, ${selected.position.y}`}
+                    mono
+                  />
+                  <KeyValue
+                    label={t("Size")}
+                    value={`${selected.position.width} × ${selected.position.height}`}
+                    mono
+                  />
+                  <KeyValue
+                    label={t("Generator")}
+                    value={selected.howCreated ?? t("Manual")}
+                  />
+                  <KeyValue
+                    label={t("Measures Bound")}
+                    value={
+                      selected.measures.length
+                        ? bindingText(selected.measures)
+                        : t("None")
+                    }
+                    mono
+                  />
+                  <KeyValue
+                    label={t("Categories / Columns Bound")}
+                    value={
+                      selected.categories.length
+                        ? bindingText(selected.categories)
+                        : t("None")
+                    }
+                    mono
+                  />
+                </Card>
+              ) : null}
+
+              <Card>
+                <SectionTitle
+                  detail={
+                    rendered.semanticBindings.tables.join(", ") || undefined
+                  }
+                >
+                  {t("Semantic Model Metadata")}
+                </SectionTitle>
+                <Body muted>{t("Measures")}</Body>
+                {rendered.semanticBindings.measures.length === 0 ? (
+                  <Body muted>{t("None")}</Body>
+                ) : null}
+                {rendered.semanticBindings.measures.map((measure) => (
+                  <KeyValue
+                    key={`${measure.table}.${measure.name}`}
+                    label={`${measure.table}[${measure.name}]`}
+                    value={measure.expression ?? measure.description ?? "—"}
+                    mono
+                  />
+                ))}
+                <Body muted>{t("Columns")}</Body>
+                {rendered.semanticBindings.columns.length === 0 ? (
+                  <Body muted>{t("None")}</Body>
+                ) : null}
+                {rendered.semanticBindings.columns.map((column) => (
+                  <KeyValue
+                    key={`${column.table}.${column.name}`}
+                    label={`${column.table}[${column.name}]`}
+                    value={column.dataType ?? column.description ?? "—"}
+                    mono
+                  />
+                ))}
+              </Card>
+            </View>
+          </View>
         </>
       ) : null}
     </Screen>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

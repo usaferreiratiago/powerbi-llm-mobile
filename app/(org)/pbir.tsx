@@ -10,6 +10,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 
@@ -30,6 +31,7 @@ import {
 } from "@/features/ui";
 import { enc, errorMessage, http } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 type PbirSourceMode = "inline" | "filesystem";
 type ActiveTab = "overview" | "pages" | "semantic" | "governance" | "json";
@@ -383,6 +385,8 @@ function SafeSheet({
   children,
 }: SafeSheetProps) {
   const { t } = useTranslation();
+  const { width } = useWindowDimensions();
+  const isTabletOrWide = width >= 640;
 
   if (!visible) return null;
 
@@ -395,10 +399,22 @@ function SafeSheet({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="flex-1 justify-end bg-black/50"
+        className={cn(
+          "flex-1 bg-black/50",
+          isTabletOrWide ? "items-center justify-center p-6" : "justify-end",
+        )}
       >
-        <Pressable className="flex-1" onPress={onClose} />
-        <View className="max-h-[88%] rounded-t-2xl border-t border-border bg-background p-4">
+        {!isTabletOrWide ? (
+          <Pressable className="flex-1" onPress={onClose} />
+        ) : null}
+        <View
+          className={cn(
+            "w-full border-border bg-background p-4",
+            isTabletOrWide
+              ? "max-h-[85%] max-w-[780px] rounded-2xl border p-6"
+              : "max-h-[88%] rounded-t-2xl border-t",
+          )}
+        >
           <View className="mb-3 flex-row items-center justify-between gap-2">
             <Text className="flex-1 font-body-semibold text-[16px] text-foreground">
               {title}
@@ -425,7 +441,11 @@ function SafeSheet({
 export default function PbirScreen() {
   const { t } = useTranslation();
   const toast = useToast();
+  const { width } = useWindowDimensions();
   const { orgId } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const pbirBase = useMemo(
     () => (orgId ? `/organizations/${enc(orgId)}/pbir` : ""),
@@ -642,6 +662,70 @@ export default function PbirScreen() {
   const pageVisuals: LayoutVisualNode[] =
     activeTab === "pages" && activePage ? activePage.visuals : [];
 
+  const renderVisualCard = (visual: LayoutVisualNode) => {
+    const isSelected = selectedVisual?.id === visual.id;
+    const bindings: VisualBindingSummary[] = Array.isArray(visual.bindings)
+      ? visual.bindings
+      : [];
+    return (
+      <Card>
+        <Pressable onPress={() => setSelectedVisualId(visual.id)}>
+          <View className="flex-row items-start justify-between gap-2">
+            <View className="min-w-0 flex-1">
+              <Text
+                numberOfLines={1}
+                className="font-body-semibold text-[15px] text-foreground"
+              >
+                {visual.name}
+              </Text>
+              <Text
+                numberOfLines={1}
+                className="font-mono text-[12px] text-muted-foreground"
+              >
+                {visual.visualType}
+              </Text>
+            </View>
+            <StatusBadge
+              status={isSelected ? "SELECTED" : "VISUAL"}
+              label={isSelected ? t("Selected") : t("Visual")}
+            />
+          </View>
+
+          <Text className="mt-1.5 font-mono text-[11px] text-muted-foreground">
+            ({visual.position.x}, {visual.position.y}) · {visual.position.width}
+            ×{visual.position.height} · z:{visual.position.z}
+          </Text>
+
+          {bindings.length > 0 ? (
+            <View className="mt-2 flex-row flex-wrap gap-1.5">
+              {bindings.map((b: VisualBindingSummary, bIdx: number) => (
+                <View
+                  key={`${b.role}-${b.property ?? "none"}-${bIdx}`}
+                  className={cn(
+                    "rounded border px-2 py-0.5",
+                    b.resolvedInModel
+                      ? "border-emerald-700/60 bg-emerald-950/60"
+                      : "border-amber-700/60 bg-amber-950/60",
+                  )}
+                >
+                  <Text
+                    className={cn(
+                      "font-mono text-[11px]",
+                      b.resolvedInModel ? "text-emerald-200" : "text-amber-200",
+                    )}
+                  >
+                    {b.role}: {b.entity ? `${b.entity}.` : ""}
+                    {b.property ?? t("unknown")} ({b.fieldType})
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
+        </Pressable>
+      </Card>
+    );
+  };
+
   return (
     <>
       <Screen<LayoutVisualNode>
@@ -660,78 +744,22 @@ export default function PbirScreen() {
         onRefresh={() => {
           if (orgId) loadCachedMutation.mutate();
         }}
-        list={{
-          data: pageVisuals,
-          keyExtractor: (visual) => visual.id,
-          renderItem: (visual) => {
-            const isSelected = selectedVisual?.id === visual.id;
-            const bindings: VisualBindingSummary[] = Array.isArray(
-              visual.bindings,
-            )
-              ? visual.bindings
-              : [];
-            return (
-              <Card>
-                <Pressable onPress={() => setSelectedVisualId(visual.id)}>
-                  <View className="flex-row items-start justify-between gap-2">
-                    <View className="flex-1">
-                      <Text className="font-body-semibold text-[15px] text-foreground">
-                        {visual.name}
-                      </Text>
-                      <Text className="font-mono text-[12px] text-muted-foreground">
-                        {visual.visualType}
-                      </Text>
-                    </View>
-                    <StatusBadge
-                      status={isSelected ? "SELECTED" : "VISUAL"}
-                      label={isSelected ? t("Selected") : t("Visual")}
-                    />
-                  </View>
-
-                  <Text className="mt-1.5 font-mono text-[11px] text-muted-foreground">
-                    ({visual.position.x}, {visual.position.y}) ·{" "}
-                    {visual.position.width}×{visual.position.height} · z:
-                    {visual.position.z}
-                  </Text>
-
-                  {bindings.length > 0 ? (
-                    <View className="mt-2 flex-row flex-wrap gap-1.5">
-                      {bindings.map((b: VisualBindingSummary, bIdx: number) => (
-                        <View
-                          key={`${b.role}-${b.property ?? "none"}-${bIdx}`}
-                          className={`rounded border px-2 py-0.5 ${
-                            b.resolvedInModel
-                              ? "border-emerald-700/60 bg-emerald-950/60"
-                              : "border-amber-700/60 bg-amber-950/60"
-                          }`}
-                        >
-                          <Text
-                            className={`font-mono text-[11px] ${
-                              b.resolvedInModel
-                                ? "text-emerald-200"
-                                : "text-amber-200"
-                            }`}
-                          >
-                            {b.role}: {b.entity ? `${b.entity}.` : ""}
-                            {b.property ?? t("unknown")} ({b.fieldType})
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  ) : null}
-                </Pressable>
-              </Card>
-            );
-          },
-          empty:
-            activeTab === "pages" && activePage ? (
-              <EmptyState
-                icon={icons.database}
-                title={t("No visuals defined on this page.")}
-                hint={t("Select another page or inspect the JSON tab.")}
-              />
-            ) : undefined,
-        }}
+        list={
+          isWide || activeTab !== "pages" || !activePage
+            ? undefined
+            : {
+                data: pageVisuals,
+                keyExtractor: (visual) => visual.id,
+                renderItem: renderVisualCard,
+                empty: (
+                  <EmptyState
+                    icon={icons.database}
+                    title={t("No visuals defined on this page.")}
+                    hint={t("Select another page or inspect the JSON tab.")}
+                  />
+                ),
+              }
+        }
       >
         {errorBanner ? (
           <Banner tone="error">{`${t("Error")}: ${errorBanner}`}</Banner>
@@ -743,17 +771,29 @@ export default function PbirScreen() {
 
         {/* Source & Actions Card */}
         <Card>
-          <KeyValue label={t("Organization")} value={orgId || "—"} mono />
+          <View
+            className={cn(
+              "gap-item",
+              isTabletOrWide
+                ? "flex-row flex-wrap items-center justify-between"
+                : "flex-col",
+            )}
+          >
+            <KeyValue label={t("Organization")} value={orgId || "—"} mono />
 
-          <Chips
-            label={t("Source Configuration")}
-            options={[
-              { value: "inline" as PbirSourceMode, label: t("Inline") },
-              { value: "filesystem" as PbirSourceMode, label: t("Filesystem") },
-            ]}
-            value={mode}
-            onChange={(next) => setMode(next as PbirSourceMode)}
-          />
+            <Chips
+              label={t("Source Configuration")}
+              options={[
+                { value: "inline" as PbirSourceMode, label: t("Inline") },
+                {
+                  value: "filesystem" as PbirSourceMode,
+                  label: t("Filesystem"),
+                },
+              ]}
+              value={mode}
+              onChange={(next) => setMode(next as PbirSourceMode)}
+            />
+          </View>
 
           <View className="flex-row flex-wrap gap-stack">
             <Btn
@@ -844,7 +884,16 @@ export default function PbirScreen() {
             {/* KPI Strip */}
             <Card>
               <View className="flex-row flex-wrap gap-3">
-                <View className="min-w-[45%] flex-1 rounded-lg bg-muted p-3">
+                <View
+                  className={cn(
+                    "rounded-lg bg-muted p-3",
+                    isWide
+                      ? "min-w-[180px] flex-1 basis-[23%]"
+                      : isTabletOrWide
+                        ? "min-w-[220px] flex-1 basis-[48%]"
+                        : "min-w-[45%] flex-1",
+                  )}
+                >
                   <Text className="text-[11px] uppercase text-muted-foreground">
                     {t("Pages")}
                   </Text>
@@ -852,7 +901,16 @@ export default function PbirScreen() {
                     {layout.pages.length}
                   </Text>
                 </View>
-                <View className="min-w-[45%] flex-1 rounded-lg bg-muted p-3">
+                <View
+                  className={cn(
+                    "rounded-lg bg-muted p-3",
+                    isWide
+                      ? "min-w-[180px] flex-1 basis-[23%]"
+                      : isTabletOrWide
+                        ? "min-w-[220px] flex-1 basis-[48%]"
+                        : "min-w-[45%] flex-1",
+                  )}
+                >
                   <Text className="text-[11px] uppercase text-muted-foreground">
                     {t("Visuals")}
                   </Text>
@@ -860,7 +918,16 @@ export default function PbirScreen() {
                     {totalVisuals}
                   </Text>
                 </View>
-                <View className="min-w-[45%] flex-1 rounded-lg bg-muted p-3">
+                <View
+                  className={cn(
+                    "rounded-lg bg-muted p-3",
+                    isWide
+                      ? "min-w-[180px] flex-1 basis-[23%]"
+                      : isTabletOrWide
+                        ? "min-w-[220px] flex-1 basis-[48%]"
+                        : "min-w-[45%] flex-1",
+                  )}
+                >
                   <Text className="text-[11px] uppercase text-muted-foreground">
                     {t("TMDL Measures")}
                   </Text>
@@ -868,7 +935,16 @@ export default function PbirScreen() {
                     {layout.semanticModel?.totalMeasures ?? 0}
                   </Text>
                 </View>
-                <View className="min-w-[45%] flex-1 rounded-lg bg-muted p-3">
+                <View
+                  className={cn(
+                    "rounded-lg bg-muted p-3",
+                    isWide
+                      ? "min-w-[180px] flex-1 basis-[23%]"
+                      : isTabletOrWide
+                        ? "min-w-[220px] flex-1 basis-[48%]"
+                        : "min-w-[45%] flex-1",
+                  )}
+                >
                   <Text className="text-[11px] uppercase text-muted-foreground">
                     {t("Diagnostics")}
                   </Text>
@@ -878,26 +954,36 @@ export default function PbirScreen() {
                 </View>
               </View>
 
-              <Chips
-                label={t("Inspector view")}
-                options={[
-                  { value: "overview" as ActiveTab, label: t("Overview") },
-                  {
-                    value: "pages" as ActiveTab,
-                    label: `${t("Pages")} (${layout.pages.length})`,
-                  },
-                  {
-                    value: "semantic" as ActiveTab,
-                    label: `${t("Semantic")} (${layout.semanticModel?.tables.length ?? 0})`,
-                  },
-                  { value: "governance" as ActiveTab, label: t("Governance") },
-                  { value: "json" as ActiveTab, label: t("JSON") },
-                ]}
-                value={activeTab}
-                onChange={(next) => setActiveTab(next as ActiveTab)}
-              />
+              <View
+                className={cn(
+                  "gap-stack",
+                  isTabletOrWide
+                    ? "flex-row flex-wrap items-center justify-between"
+                    : "flex-col",
+                )}
+              >
+                <Chips
+                  label={t("Inspector view")}
+                  options={[
+                    { value: "overview" as ActiveTab, label: t("Overview") },
+                    {
+                      value: "pages" as ActiveTab,
+                      label: `${t("Pages")} (${layout.pages.length})`,
+                    },
+                    {
+                      value: "semantic" as ActiveTab,
+                      label: `${t("Semantic")} (${layout.semanticModel?.tables.length ?? 0})`,
+                    },
+                    {
+                      value: "governance" as ActiveTab,
+                      label: t("Governance"),
+                    },
+                    { value: "json" as ActiveTab, label: t("JSON") },
+                  ]}
+                  value={activeTab}
+                  onChange={(next) => setActiveTab(next as ActiveTab)}
+                />
 
-              <View className="flex-row flex-wrap gap-stack">
                 <Btn
                   small
                   variant="secondary"
@@ -957,101 +1043,125 @@ export default function PbirScreen() {
 
             {/* Pages & Spatial Wireframe Tab */}
             {activeTab === "pages" ? (
-              <Card>
-                <Chips
-                  label={t("Pages")}
-                  options={layout.pages.map((p) => ({
-                    value: p.name,
-                    label: `${p.ordinal + 1}. ${p.displayName} (${p.visuals.length})`,
-                  }))}
-                  value={activePage?.name ?? ""}
-                  onChange={setSelectedPageName}
-                />
+              <>
+                <Card>
+                  <Chips
+                    label={t("Pages")}
+                    options={layout.pages.map((p) => ({
+                      value: p.name,
+                      label: `${p.ordinal + 1}. ${p.displayName} (${p.visuals.length})`,
+                    }))}
+                    value={activePage?.name ?? ""}
+                    onChange={setSelectedPageName}
+                  />
 
-                {activePage ? (
-                  <View className="gap-2">
-                    <View className="flex-row items-center justify-between">
-                      <Text className="font-body-semibold text-[13px] text-foreground">
-                        {`${t("Canvas Wireframe")}: ${activePage.displayName}`}
-                      </Text>
-                      <Text className="font-mono text-[11px] text-muted-foreground">
-                        {`${activePage.width} × ${activePage.height} ${t("px")}`}
-                      </Text>
-                    </View>
+                  {activePage ? (
+                    <View className="gap-2">
+                      <View className="flex-row items-center justify-between">
+                        <Text className="font-body-semibold text-[13px] text-foreground">
+                          {`${t("Canvas Wireframe")}: ${activePage.displayName}`}
+                        </Text>
+                        <Text className="font-mono text-[11px] text-muted-foreground">
+                          {`${activePage.width} × ${activePage.height} ${t("px")}`}
+                        </Text>
+                      </View>
 
-                    <View
-                      className="relative w-full overflow-hidden rounded-lg border border-border bg-muted"
-                      style={{
-                        aspectRatio: Math.max(
-                          activePage.width / Math.max(activePage.height, 1),
-                          1.2,
-                        ),
-                      }}
-                    >
-                      {activePage.visuals.map((v) => {
-                        const pageW = Math.max(activePage.width, 1);
-                        const pageH = Math.max(activePage.height, 1);
-                        const leftPct = Math.max(
-                          0,
-                          Math.min(100, (v.position.x / pageW) * 100),
-                        );
-                        const topPct = Math.max(
-                          0,
-                          Math.min(100, (v.position.y / pageH) * 100),
-                        );
-                        const widthPct = Math.max(
-                          4,
-                          Math.min(
-                            100 - leftPct,
-                            (v.position.width / pageW) * 100,
+                      <View
+                        className="relative w-full overflow-hidden rounded-lg border border-border bg-muted"
+                        style={{
+                          aspectRatio: Math.max(
+                            activePage.width / Math.max(activePage.height, 1),
+                            1.2,
                           ),
-                        );
-                        const heightPct = Math.max(
-                          6,
-                          Math.min(
-                            100 - topPct,
-                            (v.position.height / pageH) * 100,
-                          ),
-                        );
-                        const isSelected = selectedVisual?.id === v.id;
+                        }}
+                      >
+                        {activePage.visuals.map((v) => {
+                          const pageW = Math.max(activePage.width, 1);
+                          const pageH = Math.max(activePage.height, 1);
+                          const leftPct = Math.max(
+                            0,
+                            Math.min(100, (v.position.x / pageW) * 100),
+                          );
+                          const topPct = Math.max(
+                            0,
+                            Math.min(100, (v.position.y / pageH) * 100),
+                          );
+                          const widthPct = Math.max(
+                            4,
+                            Math.min(
+                              100 - leftPct,
+                              (v.position.width / pageW) * 100,
+                            ),
+                          );
+                          const heightPct = Math.max(
+                            6,
+                            Math.min(
+                              100 - topPct,
+                              (v.position.height / pageH) * 100,
+                            ),
+                          );
+                          const isSelected = selectedVisual?.id === v.id;
 
-                        return (
-                          <Pressable
-                            key={v.id}
-                            onPress={() => setSelectedVisualId(v.id)}
-                            style={{
-                              position: "absolute",
-                              left: `${leftPct}%`,
-                              top: `${topPct}%`,
-                              width: `${widthPct}%`,
-                              height: `${heightPct}%`,
-                              zIndex: (v.position.z ?? 0) + 1,
-                            }}
-                            className={`overflow-hidden rounded border p-1 ${
-                              isSelected
-                                ? "border-primary bg-primary/25"
-                                : "border-border bg-background/90"
-                            }`}
-                          >
-                            <Text
-                              numberOfLines={1}
-                              className="font-body-semibold text-[10px] text-foreground"
+                          return (
+                            <Pressable
+                              key={v.id}
+                              onPress={() => setSelectedVisualId(v.id)}
+                              style={{
+                                position: "absolute",
+                                left: `${leftPct}%`,
+                                top: `${topPct}%`,
+                                width: `${widthPct}%`,
+                                height: `${heightPct}%`,
+                                zIndex: (v.position.z ?? 0) + 1,
+                              }}
+                              className={cn(
+                                "overflow-hidden rounded border p-1",
+                                isSelected
+                                  ? "border-primary bg-primary/25"
+                                  : "border-border bg-background/90",
+                              )}
                             >
-                              {v.name}
-                            </Text>
-                            <Text
-                              numberOfLines={1}
-                              className="font-mono text-[9px] text-muted-foreground"
-                            >
-                              {v.visualType}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
+                              <Text
+                                numberOfLines={1}
+                                className="font-body-semibold text-[10px] text-foreground"
+                              >
+                                {v.name}
+                              </Text>
+                              <Text
+                                numberOfLines={1}
+                                className="font-mono text-[9px] text-muted-foreground"
+                              >
+                                {v.visualType}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
                     </View>
-                  </View>
+                  ) : null}
+                </Card>
+                {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+                {isWide && activePage ? (
+                  pageVisuals.length === 0 ? (
+                    <EmptyState
+                      icon={icons.database}
+                      title={t("No visuals defined on this page.")}
+                      hint={t("Select another page or inspect the JSON tab.")}
+                    />
+                  ) : (
+                    <View className="flex-row flex-wrap gap-item">
+                      {pageVisuals.map((visual) => (
+                        <View
+                          key={visual.id}
+                          className="min-w-[340px] flex-1 basis-[48%]"
+                        >
+                          {renderVisualCard(visual)}
+                        </View>
+                      ))}
+                    </View>
+                  )
                 ) : null}
-              </Card>
+              </>
             ) : null}
 
             {/* Semantic Model Tab */}
@@ -1065,104 +1175,132 @@ export default function PbirScreen() {
                   </Body>
                 </Card>
               ) : (
-                layout.semanticModel.tables.map((tbl) => (
-                  <Card key={tbl.name}>
-                    <View className="flex-row items-center justify-between">
-                      <Text className="font-body-semibold text-[15px] text-foreground">
-                        {tbl.name}
-                      </Text>
-                      <Text className="text-[12px] text-muted-foreground">
-                        {`${tbl.columns.length} ${t("columns")} · ${tbl.measures.length} ${t("measures")}`}
-                      </Text>
-                    </View>
+                <View
+                  className={cn(
+                    "gap-item",
+                    isWide ? "flex-row flex-wrap" : "flex-col",
+                  )}
+                >
+                  {layout.semanticModel.tables.map((tbl) => (
+                    <View
+                      key={tbl.name}
+                      className={cn(
+                        isWide && "min-w-[360px] flex-1 basis-[48%]",
+                      )}
+                    >
+                      <Card>
+                        <View className="flex-row items-center justify-between gap-2">
+                          <Text className="font-body-semibold text-[15px] text-foreground">
+                            {tbl.name}
+                          </Text>
+                          <Text className="text-[12px] text-muted-foreground">
+                            {`${tbl.columns.length} ${t("columns")} · ${tbl.measures.length} ${t("measures")}`}
+                          </Text>
+                        </View>
 
-                    {tbl.columns.length > 0 ? (
-                      <View className="mt-2 flex-row flex-wrap gap-1.5">
-                        {tbl.columns.map((c) => (
+                        {tbl.columns.length > 0 ? (
+                          <View className="mt-2 flex-row flex-wrap gap-1.5">
+                            {tbl.columns.map((c) => (
+                              <View
+                                key={c.name}
+                                className="rounded border border-border bg-muted px-2 py-0.5"
+                              >
+                                <Text className="font-mono text-[11px] text-foreground">
+                                  {c.dataType
+                                    ? `${c.name}: ${c.dataType}`
+                                    : c.name}
+                                </Text>
+                              </View>
+                            ))}
+                          </View>
+                        ) : null}
+
+                        {tbl.measures.map((m) => (
                           <View
-                            key={c.name}
-                            className="rounded border border-border bg-muted px-2 py-0.5"
+                            key={m.name}
+                            className="mt-2 rounded-lg border border-border bg-muted p-2.5"
                           >
-                            <Text className="font-mono text-[11px] text-foreground">
-                              {c.dataType ? `${c.name}: ${c.dataType}` : c.name}
+                            <Text className="font-mono text-[12px] font-semibold text-foreground">
+                              {m.formatString
+                                ? `[${m.name}] (${m.formatString})`
+                                : `[${m.name}]`}
                             </Text>
+                            <ScrollView horizontal className="mt-1">
+                              <Text className="font-mono text-[11px] text-muted-foreground">
+                                {m.expression}
+                              </Text>
+                            </ScrollView>
                           </View>
                         ))}
-                      </View>
-                    ) : null}
-
-                    {tbl.measures.map((m) => (
-                      <View
-                        key={m.name}
-                        className="mt-2 rounded-lg border border-border bg-muted p-2.5"
-                      >
-                        <Text className="font-mono text-[12px] font-semibold text-foreground">
-                          {m.formatString
-                            ? `[${m.name}] (${m.formatString})`
-                            : `[${m.name}]`}
-                        </Text>
-                        <ScrollView horizontal className="mt-1">
-                          <Text className="font-mono text-[11px] text-muted-foreground">
-                            {m.expression}
-                          </Text>
-                        </ScrollView>
-                      </View>
-                    ))}
-                  </Card>
-                ))
+                      </Card>
+                    </View>
+                  ))}
+                </View>
               )
             ) : null}
 
             {/* Governance Tab */}
             {activeTab === "governance" ? (
-              <>
-                <Card>
-                  <Text className="font-body-semibold text-[15px] text-foreground">
-                    {t("Table Usage")}
-                  </Text>
-                  {Object.keys(layout.governanceIndex.tableUsage).length ===
-                  0 ? (
-                    <Body muted>{t("No table references detected.")}</Body>
-                  ) : (
-                    Object.entries(layout.governanceIndex.tableUsage).map(
-                      ([tbl, info]) => (
-                        <KeyValue
-                          key={tbl}
-                          label={tbl}
-                          value={`${info.visualCount} ${t("visuals across")} ${info.pageCount} ${t("page(s)")}`}
-                          mono
-                        />
-                      ),
-                    )
-                  )}
-                </Card>
+              <View
+                className={cn(
+                  "w-full gap-item",
+                  isWide ? "flex-row items-start" : "flex-col",
+                )}
+              >
+                <View className={cn(isWide ? "min-w-0 flex-1" : "w-full")}>
+                  <Card>
+                    <Text className="font-body-semibold text-[15px] text-foreground">
+                      {t("Table Usage")}
+                    </Text>
+                    {Object.keys(layout.governanceIndex.tableUsage).length ===
+                    0 ? (
+                      <Body muted>{t("No table references detected.")}</Body>
+                    ) : (
+                      Object.entries(layout.governanceIndex.tableUsage).map(
+                        ([tbl, info]) => (
+                          <KeyValue
+                            key={tbl}
+                            label={tbl}
+                            value={`${info.visualCount} ${t("visuals across")} ${info.pageCount} ${t("page(s)")}`}
+                            mono
+                          />
+                        ),
+                      )
+                    )}
+                  </Card>
+                </View>
 
-                <Card>
-                  <Text className="font-body-semibold text-[15px] text-foreground">
-                    {`${t("Unreferenced TMDL Measures")} (${layout.governanceIndex.unreferencedMeasures.length})`}
-                  </Text>
-                  {layout.governanceIndex.unreferencedMeasures.length === 0 ? (
-                    <Body muted>
-                      {t(
-                        "All parsed measures are referenced by at least one visual.",
-                      )}
-                    </Body>
-                  ) : (
-                    <View className="flex-row flex-wrap gap-1.5">
-                      {layout.governanceIndex.unreferencedMeasures.map((m) => (
-                        <View
-                          key={m}
-                          className="rounded-lg border border-amber-700/60 bg-amber-950/60 px-2.5 py-1"
-                        >
-                          <Text className="font-mono text-[11px] text-amber-200">
-                            {m}
-                          </Text>
-                        </View>
-                      ))}
-                    </View>
-                  )}
-                </Card>
-              </>
+                <View className={cn(isWide ? "min-w-0 flex-1" : "w-full")}>
+                  <Card>
+                    <Text className="font-body-semibold text-[15px] text-foreground">
+                      {`${t("Unreferenced TMDL Measures")} (${layout.governanceIndex.unreferencedMeasures.length})`}
+                    </Text>
+                    {layout.governanceIndex.unreferencedMeasures.length ===
+                    0 ? (
+                      <Body muted>
+                        {t(
+                          "All parsed measures are referenced by at least one visual.",
+                        )}
+                      </Body>
+                    ) : (
+                      <View className="flex-row flex-wrap gap-1.5">
+                        {layout.governanceIndex.unreferencedMeasures.map(
+                          (m) => (
+                            <View
+                              key={m}
+                              className="rounded-lg border border-amber-700/60 bg-amber-950/60 px-2.5 py-1"
+                            >
+                              <Text className="font-mono text-[11px] text-amber-200">
+                                {m}
+                              </Text>
+                            </View>
+                          ),
+                        )}
+                      </View>
+                    )}
+                  </Card>
+                </View>
+              </View>
             ) : null}
 
             {/* JSON Tab */}
@@ -1188,7 +1326,12 @@ export default function PbirScreen() {
         title={t("Source Configuration")}
         onClose={() => setConfigSheetOpen(false)}
         footer={
-          <View className="flex-row gap-stack">
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
             <Btn
               variant="secondary"
               label={t("Validate Source")}
@@ -1222,26 +1365,35 @@ export default function PbirScreen() {
         />
 
         {mode === "filesystem" ? (
-          <>
-            <Field
-              label={t("PBIR Report Path (.Report or PBIP directory) *")}
-              value={reportPath}
-              onChangeText={setReportPath}
-              placeholder={t("projects/Sales.Report")}
-              mono
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <Field
-              label={t("Semantic Model / TMDL Path (optional)")}
-              value={semanticModelPath}
-              onChangeText={setSemanticModelPath}
-              placeholder={t("/projects/Sales.SemanticModel/definition")}
-              mono
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </>
+          <View
+            className={cn(
+              "gap-item",
+              isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+            )}
+          >
+            <View className={cn(isTabletOrWide && "min-w-[240px] flex-1")}>
+              <Field
+                label={t("PBIR Report Path (.Report or PBIP directory) *")}
+                value={reportPath}
+                onChangeText={setReportPath}
+                placeholder={t("projects/Sales.Report")}
+                mono
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+            <View className={cn(isTabletOrWide && "min-w-[240px] flex-1")}>
+              <Field
+                label={t("Semantic Model / TMDL Path (optional)")}
+                value={semanticModelPath}
+                onChangeText={setSemanticModelPath}
+                placeholder={t("/projects/Sales.SemanticModel/definition")}
+                mono
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+          </View>
         ) : (
           <>
             <Btn
@@ -1266,38 +1418,55 @@ export default function PbirScreen() {
           </>
         )}
 
-        <Field
-          label={t("Report ID Override")}
-          value={reportId}
-          onChangeText={setReportId}
-          placeholder={t("sales-exec-report")}
-          mono
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Report ID Override")}
+              value={reportId}
+              onChangeText={setReportId}
+              placeholder={t("sales-exec-report")}
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Report Name Override")}
+              value={reportName}
+              onChangeText={setReportName}
+              placeholder={t("Executive Sales Layout")}
+            />
+          </View>
+        </View>
 
-        <Field
-          label={t("Report Name Override")}
-          value={reportName}
-          onChangeText={setReportName}
-          placeholder={t("Executive Sales Layout")}
-        />
-
-        <Toggle
-          label={t("Include Semantic Model")}
-          value={includeSemanticDetails}
-          onChange={setIncludeSemanticDetails}
-        />
-
-        <Toggle
-          label={t("Include Diagnostics")}
-          value={includeDiagnostics}
-          onChange={setIncludeDiagnostics}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Toggle
+              label={t("Include Semantic Model")}
+              value={includeSemanticDetails}
+              onChange={setIncludeSemanticDetails}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Toggle
+              label={t("Include Diagnostics")}
+              value={includeDiagnostics}
+              onChange={setIncludeDiagnostics}
+            />
+          </View>
+        </View>
       </SafeSheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

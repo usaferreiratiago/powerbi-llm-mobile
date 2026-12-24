@@ -2,7 +2,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -29,6 +29,7 @@ import { api, qk } from "@/lib/api";
 import { pickTextFile, saveAndShare } from "@/lib/files";
 import { errorMessage, http } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 type ArtifactType = "dashboard" | "report";
 
@@ -98,7 +99,11 @@ function normalizeTmdlFileName(raw: string): string {
 export default function ReportScreen() {
   const { t } = useTranslation();
   const toast = useToast();
+  const { width } = useWindowDimensions();
   const { orgId } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const [prompt, setPrompt] = useState(REPORT_DEFAULT_PROMPT);
   const [artifactType, setArtifactType] = useState<ArtifactType>("dashboard");
@@ -266,95 +271,139 @@ export default function ReportScreen() {
         />
       ) : null}
 
-      <Card>
-        <Field
-          label={t("Dashboard or Report Prompt")}
-          value={prompt}
-          onChangeText={setPrompt}
-          area
-          autoCapitalize="sentences"
-        />
-        <Chips
-          label={t("Artifact Type")}
-          options={[
-            { value: "dashboard" as ArtifactType, label: t("Dashboard") },
-            { value: "report" as ArtifactType, label: t("Report") },
-          ]}
-          value={artifactType}
-          onChange={(next) => setArtifactType(next as ArtifactType)}
-        />
-        <Field
-          label={t("Report / Dashboard Name")}
-          value={reportName}
-          onChangeText={setReportName}
-          placeholder={t("Auto-derived if blank")}
-          autoCapitalize="words"
-        />
-        <Field
-          label={t("Semantic Model ID (Optional)")}
-          value={semanticModelId}
-          onChangeText={setSemanticModelId}
-          placeholder="model-id"
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-      </Card>
-
-      <Card>
-        <SectionTitle>{t("TMDL Definition Source")}</SectionTitle>
-        <SelectField
-          label={t("Stored TMDL Document")}
-          options={docOptions}
-          value={selectedDocId}
-          onChange={selectDoc}
-          placeholder={t("— Sample / Custom —")}
-        />
-        <Field
-          label={t("TMDL file name")}
-          value={fileName}
-          onChangeText={setFileName}
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label="TMDL"
-          value={tmdlContent}
-          onChangeText={setTmdlContent}
-          area
-          mono
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <View className="flex-row flex-wrap gap-stack">
-          <Btn
-            small
-            variant="secondary"
-            label={t("Upload .tmdl")}
-            icon={icons.upload}
-            onPress={() => void upload()}
-          />
-          <Btn
-            small
-            variant="ghost"
-            label={t("Refresh TMDL Docs")}
-            icon={icons.refresh}
-            loading={docs.isFetching}
-            onPress={() => void docs.refetch()}
-          />
+      <View
+        className={cn(
+          "w-full gap-item",
+          isWide ? "flex-row items-start" : "flex-col",
+        )}
+      >
+        <View className={cn(isWide ? "min-w-0 flex-1" : "w-full")}>
+          <Card>
+            <Field
+              label={t("Dashboard or Report Prompt")}
+              value={prompt}
+              onChangeText={setPrompt}
+              area
+              autoCapitalize="sentences"
+            />
+            <Chips
+              label={t("Artifact Type")}
+              options={[
+                { value: "dashboard" as ArtifactType, label: t("Dashboard") },
+                { value: "report" as ArtifactType, label: t("Report") },
+              ]}
+              value={artifactType}
+              onChange={(next) => setArtifactType(next as ArtifactType)}
+            />
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Report / Dashboard Name")}
+                  value={reportName}
+                  onChangeText={setReportName}
+                  placeholder={t("Auto-derived if blank")}
+                  autoCapitalize="words"
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Semantic Model ID (Optional)")}
+                  value={semanticModelId}
+                  onChangeText={setSemanticModelId}
+                  placeholder="model-id"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+            </View>
+          </Card>
         </View>
-        <Toggle
-          label={t("Use AI layout planner (with heuristic fallback)")}
-          value={useAi}
-          onChange={setUseAi}
-        />
-        <Toggle
-          label={t("Generate Fabric bookmarks")}
-          value={includeBookmarks}
-          onChange={setIncludeBookmarks}
-        />
-      </Card>
+
+        <View className={cn(isWide ? "min-w-0 flex-[1.2]" : "w-full")}>
+          <Card>
+            <SectionTitle>{t("TMDL Definition Source")}</SectionTitle>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <SelectField
+                  label={t("Stored TMDL Document")}
+                  options={docOptions}
+                  value={selectedDocId}
+                  onChange={selectDoc}
+                  placeholder={t("— Sample / Custom —")}
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("TMDL file name")}
+                  value={fileName}
+                  onChangeText={setFileName}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+            </View>
+            <Field
+              label="TMDL"
+              value={tmdlContent}
+              onChangeText={setTmdlContent}
+              area
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            <View className="flex-row flex-wrap gap-stack">
+              <Btn
+                small
+                variant="secondary"
+                label={t("Upload .tmdl")}
+                icon={icons.upload}
+                onPress={() => void upload()}
+              />
+              <Btn
+                small
+                variant="ghost"
+                label={t("Refresh TMDL Docs")}
+                icon={icons.refresh}
+                loading={docs.isFetching}
+                onPress={() => void docs.refetch()}
+              />
+            </View>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Toggle
+                  label={t("Use AI layout planner (with heuristic fallback)")}
+                  value={useAi}
+                  onChange={setUseAi}
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Toggle
+                  label={t("Generate Fabric bookmarks")}
+                  value={includeBookmarks}
+                  onChange={setIncludeBookmarks}
+                />
+              </View>
+            </View>
+          </Card>
+        </View>
+      </View>
 
       {generate.error ? (
         <Banner tone="error">
@@ -362,62 +411,115 @@ export default function ReportScreen() {
         </Banner>
       ) : null}
 
-      <Btn
-        label={t("Generate Fabric Layout")}
-        icon={icons.sparkles}
-        loading={generate.isPending}
-        disabled={!orgId || !prompt.trim() || generate.isPending}
-        onPress={() => generate.mutate()}
-      />
+      <View
+        className={cn("gap-stack", isTabletOrWide && "flex-row justify-end")}
+      >
+        <Btn
+          label={t("Generate Fabric Layout")}
+          icon={icons.sparkles}
+          loading={generate.isPending}
+          disabled={!orgId || !prompt.trim() || generate.isPending}
+          onPress={() => generate.mutate()}
+        />
+      </View>
 
       {layout ? (
         <>
           <Card>
-            <View className="flex-row items-start gap-item">
-              <View className="flex-1">
-                <SectionTitle detail={layout.summary}>
-                  {layout.reportName}
-                </SectionTitle>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide
+                  ? "flex-row flex-wrap items-start justify-between"
+                  : "flex-col",
+              )}
+            >
+              <View className="flex-row min-w-0 flex-1 items-start gap-item">
+                <View className="min-w-0 flex-1">
+                  <SectionTitle detail={layout.summary}>
+                    {layout.reportName}
+                  </SectionTitle>
+                </View>
+                <Badge
+                  label={layout.aiUsed ? t("AI Plan") : t("TMDL Heuristic")}
+                  tone={layout.aiUsed ? "success" : "neutral"}
+                />
               </View>
-              <Badge
-                label={layout.aiUsed ? t("AI Plan") : t("TMDL Heuristic")}
-                tone={layout.aiUsed ? "success" : "neutral"}
-              />
-            </View>
-            <View className="flex-row flex-wrap gap-stack">
-              <Btn
-                small
-                variant="secondary"
-                label={
-                  showJson
-                    ? t("Show Visual Inspector")
-                    : t("Show JSON Definition")
-                }
-                onPress={() => setShowJson((prev) => !prev)}
-              />
-              <Btn
-                small
-                variant="secondary"
-                label={t("Export JSON")}
-                icon={icons.share}
-                onPress={() => void exportJson()}
-              />
+              <View className="flex-row flex-wrap gap-stack">
+                <Btn
+                  small
+                  variant="secondary"
+                  label={
+                    showJson
+                      ? t("Show Visual Inspector")
+                      : t("Show JSON Definition")
+                  }
+                  onPress={() => setShowJson((prev) => !prev)}
+                />
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Export JSON")}
+                  icon={icons.share}
+                  onPress={() => void exportJson()}
+                />
+              </View>
             </View>
           </Card>
 
           <View className="flex-row flex-wrap gap-item">
-            <StatTile label={t("Pages Generated")} value={pages.length} />
-            <StatTile
-              label={t("Tables Parsed")}
-              value={extractedTables.length}
-            />
-            <StatTile
-              label={t("Measures Parsed")}
-              value={extractedMeasures.length}
-            />
-            <StatTile label={t("Bookmarks")} value={bookmarks.length} />
+            <View
+              className={cn(
+                isWide
+                  ? "min-w-[200px] flex-1 basis-[23%]"
+                  : isTabletOrWide
+                    ? "min-w-[240px] flex-1 basis-[48%]"
+                    : "w-full",
+              )}
+            >
+              <StatTile label={t("Pages Generated")} value={pages.length} />
+            </View>
+            <View
+              className={cn(
+                isWide
+                  ? "min-w-[200px] flex-1 basis-[23%]"
+                  : isTabletOrWide
+                    ? "min-w-[240px] flex-1 basis-[48%]"
+                    : "w-full",
+              )}
+            >
+              <StatTile
+                label={t("Tables Parsed")}
+                value={extractedTables.length}
+              />
+            </View>
+            <View
+              className={cn(
+                isWide
+                  ? "min-w-[200px] flex-1 basis-[23%]"
+                  : isTabletOrWide
+                    ? "min-w-[240px] flex-1 basis-[48%]"
+                    : "w-full",
+              )}
+            >
+              <StatTile
+                label={t("Measures Parsed")}
+                value={extractedMeasures.length}
+              />
+            </View>
+            <View
+              className={cn(
+                isWide
+                  ? "min-w-[200px] flex-1 basis-[23%]"
+                  : isTabletOrWide
+                    ? "min-w-[240px] flex-1 basis-[48%]"
+                    : "w-full",
+              )}
+            >
+              <StatTile label={t("Bookmarks")} value={bookmarks.length} />
+            </View>
           </View>
-
+          {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
           {showJson ? (
             <CodeBlock maxHeight={480}>{pretty(layout)}</CodeBlock>
           ) : (
@@ -443,64 +545,89 @@ export default function ReportScreen() {
                   >
                     {page.displayName || page.name}
                   </SectionTitle>
-                  {(page.visualContainers ?? []).map((container) => (
-                    <View
-                      key={container.name}
-                      className="gap-inline rounded-control border-hairline border-border p-[12px]"
-                    >
-                      <View className="flex-row items-start gap-item">
-                        <Text className="flex-1 font-body-semibold text-[15px] leading-[20px] text-foreground">
-                          {container.visual.title || container.name}
-                        </Text>
-                        <Badge
-                          label={container.visual.visualType}
-                          tone="info"
+                  <View
+                    className={cn(
+                      "gap-inline",
+                      isWide ? "flex-row flex-wrap" : "flex-col",
+                    )}
+                  >
+                    {(page.visualContainers ?? []).map((container) => (
+                      <View
+                        key={container.name}
+                        className={cn(
+                          "gap-inline rounded-control border-hairline border-border p-[12px]",
+                          isWide && "min-w-[340px] flex-1 basis-[48%]",
+                        )}
+                      >
+                        <View className="flex-row items-start gap-item">
+                          <Text className="flex-1 font-body-semibold text-[15px] leading-[20px] text-foreground">
+                            {container.visual.title || container.name}
+                          </Text>
+                          <Badge
+                            label={container.visual.visualType}
+                            tone="info"
+                          />
+                        </View>
+                        {container.visual.subtitle ? (
+                          <Body muted>{container.visual.subtitle}</Body>
+                        ) : null}
+                        <KeyValue
+                          label={t("Position")}
+                          value={`${container.position.x}, ${container.position.y} · ${container.position.width} × ${container.position.height}`}
+                          mono
                         />
+                        {(container.visual.queryBindings?.measures?.length ??
+                          0) > 0 ? (
+                          <KeyValue
+                            label={t("Measures")}
+                            value={bindingText(
+                              container.visual.queryBindings.measures,
+                            )}
+                            mono
+                          />
+                        ) : null}
+                        {(container.visual.queryBindings?.categories?.length ??
+                          0) > 0 ? (
+                          <KeyValue
+                            label={t("Categories")}
+                            value={bindingText(
+                              container.visual.queryBindings.categories,
+                            )}
+                            mono
+                          />
+                        ) : null}
                       </View>
-                      {container.visual.subtitle ? (
-                        <Body muted>{container.visual.subtitle}</Body>
-                      ) : null}
-                      <KeyValue
-                        label={t("Position")}
-                        value={`${container.position.x}, ${container.position.y} · ${container.position.width} × ${container.position.height}`}
-                        mono
-                      />
-                      {(container.visual.queryBindings?.measures?.length ?? 0) >
-                      0 ? (
-                        <KeyValue
-                          label={t("Measures")}
-                          value={bindingText(
-                            container.visual.queryBindings.measures,
-                          )}
-                          mono
-                        />
-                      ) : null}
-                      {(container.visual.queryBindings?.categories?.length ??
-                        0) > 0 ? (
-                        <KeyValue
-                          label={t("Categories")}
-                          value={bindingText(
-                            container.visual.queryBindings.categories,
-                          )}
-                          mono
-                        />
-                      ) : null}
-                    </View>
-                  ))}
+                    ))}
+                  </View>
                 </Card>
               ) : null}
 
               {bookmarks.length > 0 ? (
                 <Card>
                   <SectionTitle>{t("Fabric Bookmarks")}</SectionTitle>
-                  {bookmarks.map((bookmark) => (
-                    <KeyValue
-                      key={bookmark.name}
-                      label={bookmark.displayName || bookmark.name}
-                      value={bookmark.explorationState?.activeSection ?? "—"}
-                      mono
-                    />
-                  ))}
+                  <View
+                    className={cn(
+                      "gap-stack",
+                      isWide ? "flex-row flex-wrap" : "flex-col",
+                    )}
+                  >
+                    {bookmarks.map((bookmark) => (
+                      <View
+                        key={bookmark.name}
+                        className={cn(
+                          isWide && "min-w-[280px] flex-1 basis-[48%]",
+                        )}
+                      >
+                        <KeyValue
+                          label={bookmark.displayName || bookmark.name}
+                          value={
+                            bookmark.explorationState?.activeSection ?? "—"
+                          }
+                          mono
+                        />
+                      </View>
+                    ))}
+                  </View>
                 </Card>
               ) : null}
             </>
@@ -509,7 +636,4 @@ export default function ReportScreen() {
       ) : null}
     </Screen>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

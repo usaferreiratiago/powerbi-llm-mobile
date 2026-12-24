@@ -2,6 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { trimmedOrUndefined, useForm, useOrgQuery } from "@/features/hooks";
@@ -24,6 +25,7 @@ import { qk } from "@/lib/api";
 import { errorMessage, http, orgPath } from "@/lib/http";
 import { useSession } from "@/lib/session";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 interface VpnProvider {
   code: string;
@@ -150,9 +152,13 @@ const parseCidrs = (raw: string): string[] =>
 export default function VpnScreen() {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, organization, canAdmin } = useOrg();
   const { token } = useSession();
   const base = useMemo(() => (orgId ? `${orgPath(orgId)}/vpn` : ""), [orgId]);
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const providersQuery = useOrgQuery<VpnProvider[]>(orgId, "/vpn/providers", {
     enabled: Boolean(orgId),
@@ -408,324 +414,441 @@ export default function VpnScreen() {
         />
       ) : null}
 
-      <Card>
-        <KeyValue
-          label={t("Organization")}
-          value={organization?.name ?? orgId}
-        />
-        <KeyValue
-          label={t("Session")}
-          value={token ? t("Authenticated") : t("Unauthenticated")}
-        />
-        <KeyValue
-          label={t("Configured")}
-          value={
-            <StatusBadge
-              status={cfg?.configured ? "ACTIVE" : "INACTIVE"}
-              label={cfg?.configured ? t("Configured") : t("None")}
+      <View
+        className={cn(
+          "w-full gap-item",
+          isWide ? "flex-row items-start" : "flex-col",
+        )}
+      >
+        <View
+          className={cn(isWide ? "min-w-0 flex-1 gap-item" : "w-full gap-item")}
+        >
+          <Card>
+            <KeyValue
+              label={t("Organization")}
+              value={organization?.name ?? orgId}
             />
-          }
-        />
-        {cfg ? <KeyValue label={t("Source")} value={t(cfg.source)} /> : null}
-        <KeyValue
-          label={t("Status")}
-          value={
-            cfg?.lastTestStatus ? (
-              <StatusBadge status={cfg.lastTestStatus} />
-            ) : (
-              t("Not tested")
-            )
-          }
-        />
-        {cfg?.lastTestedAt ? (
-          <KeyValue
-            label={t("Last test")}
-            value={`${formatDate(cfg.lastTestedAt, i18n.language)}${
-              cfg.lastTestLatencyMs != null
-                ? ` · ${cfg.lastTestLatencyMs} ms`
-                : ""
-            }`}
-          />
-        ) : null}
-      </Card>
-
-      <Card>
-        <SectionTitle>{t("Organization VPN Configuration")}</SectionTitle>
-        {canAdmin === false ? (
-          <Banner tone="info">
-            {t("Only admins and owners can modify VPN gateway settings.")}
-          </Banner>
-        ) : null}
-        <SelectField
-          label={t("VPN / ZTNA Provider")}
-          options={providers.map((item) => ({
-            value: item.code,
-            label: t(item.label),
-          }))}
-          value={provider}
-          onChange={setProvider}
-        />
-        <Field
-          label={t("Profile Display Name")}
-          value={v.displayName}
-          onChangeText={form.set("displayName")}
-          placeholder={t("Corporate FortiClient Zero Trust Fabric")}
-          autoCapitalize="words"
-        />
-        <Field
-          label={t("VPN Gateway Host / IP")}
-          value={v.gatewayHost}
-          onChangeText={form.set("gatewayHost")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label={t("Gateway Port")}
-          value={v.gatewayPort}
-          onChangeText={form.set("gatewayPort")}
-          keyboardType="number-pad"
-          mono
-        />
-        <Field
-          label={t("Zero Trust Telemetry / EMS URL (optional)")}
-          value={v.ztnaTelemetryUrl}
-          onChangeText={form.set("ztnaTelemetryUrl")}
-          keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label={t("VPN Profile / Tunnel Name")}
-          value={v.profileName}
-          onChangeText={form.set("profileName")}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          label={t("Realm / User Group (optional)")}
-          value={v.realm}
-          onChangeText={form.set("realm")}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          label={t("Authentication Method")}
-          value={v.authMethod}
-          onChangeText={form.set("authMethod")}
-          autoCapitalize="characters"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label={t("Client ID / App Identifier (optional)")}
-          value={v.clientId}
-          onChangeText={form.set("clientId")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label={t("Client Secret / PSK (optional)")}
-          value={v.clientSecret}
-          onChangeText={form.set("clientSecret")}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-          placeholder={
-            cfg?.hasClientSecret
-              ? t("Saved (enter a new value to rotate)")
-              : t("Enter client secret or pre-shared key")
-          }
-          hint={cfg?.clientSecretHint ?? undefined}
-        />
-        <Field
-          label={t("Telemetry / Management API Token (optional)")}
-          value={v.apiToken}
-          onChangeText={form.set("apiToken")}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-          placeholder={
-            cfg?.hasApiToken
-              ? t("Saved (enter a new value to rotate)")
-              : t("Enter EMS or gateway API token")
-          }
-          hint={cfg?.apiTokenHint ?? undefined}
-        />
-        <Field
-          label={t("Allowed CIDRs")}
-          value={v.allowedCidrs}
-          onChangeText={form.set("allowedCidrs")}
-          area
-          mono
-          autoCapitalize="none"
-          autoCorrect={false}
-          hint={t("One per line or comma-separated")}
-        />
-        <Field
-          label={t("Health Check Path (optional)")}
-          value={v.healthCheckPath}
-          onChangeText={form.set("healthCheckPath")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Toggle
-          label={t("Require Zero Trust Fabric Agent / posture tag")}
-          value={requireZtnaPosture}
-          onChange={setRequireZtnaPosture}
-        />
-        <Toggle
-          label={t("VPN integration active")}
-          value={isActive}
-          onChange={setIsActive}
-        />
-        <Btn
-          label={t("Save VPN Configuration")}
-          loading={save.isPending}
-          disabled={!orgId || isBusy || canAdmin === false}
-          onPress={() => save.mutate()}
-        />
-      </Card>
-
-      <Card>
-        <SectionTitle>{t("Connection & Posture Test")}</SectionTitle>
-        <Field
-          label={t("Client IP to Validate (optional)")}
-          value={v.testClientIp}
-          onChangeText={form.set("testClientIp")}
-          keyboardType="numbers-and-punctuation"
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label={t("Zero Trust / Fabric Agent Tag (optional)")}
-          value={v.testZtnaTag}
-          onChangeText={form.set("testZtnaTag")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Toggle
-          label={t("Perform live TCP reachability probe to gateway port")}
-          value={probeReachability}
-          onChange={setProbeReachability}
-        />
-        <Btn
-          variant="secondary"
-          label={t("Run VPN Test")}
-          icon={icons.play}
-          loading={test.isPending}
-          disabled={!orgId || isBusy}
-          onPress={() => test.mutate()}
-        />
-        {testResult ? (
-          <>
+            <KeyValue
+              label={t("Session")}
+              value={token ? t("Authenticated") : t("Unauthenticated")}
+            />
+            <KeyValue
+              label={t("Configured")}
+              value={
+                <StatusBadge
+                  status={cfg?.configured ? "ACTIVE" : "INACTIVE"}
+                  label={cfg?.configured ? t("Configured") : t("None")}
+                />
+              }
+            />
+            {cfg ? (
+              <KeyValue label={t("Source")} value={t(cfg.source)} />
+            ) : null}
             <KeyValue
               label={t("Status")}
               value={
-                <StatusBadge
-                  status={testResult.healthy ? "HEALTHY" : testResult.status}
-                  label={testResult.status}
-                />
+                cfg?.lastTestStatus ? (
+                  <StatusBadge status={cfg.lastTestStatus} />
+                ) : (
+                  t("Not tested")
+                )
               }
             />
-            {testResult.gateway ? (
-              <KeyValue label={t("Gateway")} value={testResult.gateway} mono />
-            ) : null}
-            <KeyValue
-              label={t("CIDR allowed")}
-              value={yesNo(testResult.cidrAllowed)}
-            />
-            <KeyValue
-              label={t("Zero Trust posture verified")}
-              value={yesNo(testResult.ztnaPostureVerified)}
-            />
-            {testResult.reachability ? (
+            {cfg?.lastTestedAt ? (
               <KeyValue
-                label={t("Reachability")}
-                value={
-                  testResult.reachability.reachable
-                    ? `${testResult.reachability.latencyMs} ms`
-                    : testResult.reachability.error || t("No")
-                }
+                label={t("Last test")}
+                value={`${formatDate(cfg.lastTestedAt, i18n.language)}${
+                  cfg.lastTestLatencyMs != null
+                    ? ` · ${cfg.lastTestLatencyMs} ms`
+                    : ""
+                }`}
               />
             ) : null}
-            {testResult.issues.length > 0 ? (
-              <Banner tone="info">{testResult.issues.join("\n")}</Banner>
-            ) : null}
-          </>
-        ) : null}
-      </Card>
+          </Card>
 
-      <Card>
-        <SectionTitle>{t("Session Access Check")}</SectionTitle>
-        <Field
-          label={t("Source Client IP")}
-          value={v.sessionClientIp}
-          onChangeText={form.set("sessionClientIp")}
-          keyboardType="numbers-and-punctuation"
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label={t("Zero Trust / Fabric Agent Tag (optional)")}
-          value={v.sessionZtnaTag}
-          onChangeText={form.set("sessionZtnaTag")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Btn
-          variant="secondary"
-          label={t("Check Session Access")}
-          icon={icons.shield}
-          loading={checkSession.isPending}
-          disabled={!orgId || isBusy || !v.sessionClientIp.trim()}
-          onPress={() => checkSession.mutate()}
-        />
-        {sessionResult ? (
-          <>
-            <KeyValue
-              label={t("Session")}
-              value={
-                <StatusBadge
-                  status={sessionResult.allowed ? "ACTIVE" : "INACTIVE"}
-                  label={sessionResult.allowed ? t("Allowed") : t("Denied")}
+          <Card>
+            <SectionTitle>{t("Connection & Posture Test")}</SectionTitle>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                <Field
+                  label={t("Client IP to Validate (optional)")}
+                  value={v.testClientIp}
+                  onChangeText={form.set("testClientIp")}
+                  keyboardType="numbers-and-punctuation"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
                 />
-              }
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                <Field
+                  label={t("Zero Trust / Fabric Agent Tag (optional)")}
+                  value={v.testZtnaTag}
+                  onChangeText={form.set("testZtnaTag")}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+            </View>
+            <Toggle
+              label={t("Perform live TCP reachability probe to gateway port")}
+              value={probeReachability}
+              onChange={setProbeReachability}
             />
-            <KeyValue
-              label={t("Source Client IP")}
-              value={sessionResult.clientIp}
+            <Btn
+              variant="secondary"
+              label={t("Run VPN Test")}
+              icon={icons.play}
+              loading={test.isPending}
+              disabled={!orgId || isBusy}
+              onPress={() => test.mutate()}
+            />
+            {testResult ? (
+              <>
+                <KeyValue
+                  label={t("Status")}
+                  value={
+                    <StatusBadge
+                      status={
+                        testResult.healthy ? "HEALTHY" : testResult.status
+                      }
+                      label={testResult.status}
+                    />
+                  }
+                />
+                {testResult.gateway ? (
+                  <KeyValue
+                    label={t("Gateway")}
+                    value={testResult.gateway}
+                    mono
+                  />
+                ) : null}
+                <KeyValue
+                  label={t("CIDR allowed")}
+                  value={yesNo(testResult.cidrAllowed)}
+                />
+                <KeyValue
+                  label={t("Zero Trust posture verified")}
+                  value={yesNo(testResult.ztnaPostureVerified)}
+                />
+                {testResult.reachability ? (
+                  <KeyValue
+                    label={t("Reachability")}
+                    value={
+                      testResult.reachability.reachable
+                        ? `${testResult.reachability.latencyMs} ms`
+                        : testResult.reachability.error || t("No")
+                    }
+                  />
+                ) : null}
+                {testResult.issues.length > 0 ? (
+                  <Banner tone="info">{testResult.issues.join("\n")}</Banner>
+                ) : null}
+              </>
+            ) : null}
+          </Card>
+          {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+          <Card>
+            <SectionTitle>{t("Session Access Check")}</SectionTitle>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                <Field
+                  label={t("Source Client IP")}
+                  value={v.sessionClientIp}
+                  onChangeText={form.set("sessionClientIp")}
+                  keyboardType="numbers-and-punctuation"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                <Field
+                  label={t("Zero Trust / Fabric Agent Tag (optional)")}
+                  value={v.sessionZtnaTag}
+                  onChangeText={form.set("sessionZtnaTag")}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+            </View>
+            <Btn
+              variant="secondary"
+              label={t("Check Session Access")}
+              icon={icons.shield}
+              loading={checkSession.isPending}
+              disabled={!orgId || isBusy || !v.sessionClientIp.trim()}
+              onPress={() => checkSession.mutate()}
+            />
+            {sessionResult ? (
+              <>
+                <KeyValue
+                  label={t("Session")}
+                  value={
+                    <StatusBadge
+                      status={sessionResult.allowed ? "ACTIVE" : "INACTIVE"}
+                      label={sessionResult.allowed ? t("Allowed") : t("Denied")}
+                    />
+                  }
+                />
+                <KeyValue
+                  label={t("Source Client IP")}
+                  value={sessionResult.clientIp}
+                  mono
+                />
+                <KeyValue
+                  label={t("In allowed CIDR")}
+                  value={yesNo(sessionResult.inAllowedCidr)}
+                />
+                <KeyValue
+                  label={t("Zero Trust compliant")}
+                  value={yesNo(sessionResult.ztnaCompliant)}
+                />
+                {sessionResult.profileName ? (
+                  <KeyValue
+                    label={t("VPN Profile / Tunnel Name")}
+                    value={sessionResult.profileName}
+                  />
+                ) : null}
+              </>
+            ) : null}
+          </Card>
+        </View>
+
+        <View className={cn(isWide ? "min-w-0 flex-[1.4]" : "w-full")}>
+          <Card>
+            <SectionTitle>{t("Organization VPN Configuration")}</SectionTitle>
+            {canAdmin === false ? (
+              <Banner tone="info">
+                {t("Only admins and owners can modify VPN gateway settings.")}
+              </Banner>
+            ) : null}
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <SelectField
+                  label={t("VPN / ZTNA Provider")}
+                  options={providers.map((item) => ({
+                    value: item.code,
+                    label: t(item.label),
+                  }))}
+                  value={provider}
+                  onChange={setProvider}
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Profile Display Name")}
+                  value={v.displayName}
+                  onChangeText={form.set("displayName")}
+                  placeholder={t("Corporate FortiClient Zero Trust Fabric")}
+                  autoCapitalize="words"
+                />
+              </View>
+            </View>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-[2]")}>
+                <Field
+                  label={t("VPN Gateway Host / IP")}
+                  value={v.gatewayHost}
+                  onChangeText={form.set("gatewayHost")}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[140px] flex-1")}>
+                <Field
+                  label={t("Gateway Port")}
+                  value={v.gatewayPort}
+                  onChangeText={form.set("gatewayPort")}
+                  keyboardType="number-pad"
+                  mono
+                />
+              </View>
+            </View>
+            <Field
+              label={t("Zero Trust Telemetry / EMS URL (optional)")}
+              value={v.ztnaTelemetryUrl}
+              onChangeText={form.set("ztnaTelemetryUrl")}
+              keyboardType="url"
+              autoCapitalize="none"
+              autoCorrect={false}
               mono
             />
-            <KeyValue
-              label={t("In allowed CIDR")}
-              value={yesNo(sessionResult.inAllowedCidr)}
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                <Field
+                  label={t("VPN Profile / Tunnel Name")}
+                  value={v.profileName}
+                  onChangeText={form.set("profileName")}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+                <Field
+                  label={t("Realm / User Group (optional)")}
+                  value={v.realm}
+                  onChangeText={form.set("realm")}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+                <Field
+                  label={t("Authentication Method")}
+                  value={v.authMethod}
+                  onChangeText={form.set("authMethod")}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+            </View>
+            <Field
+              label={t("Client ID / App Identifier (optional)")}
+              value={v.clientId}
+              onChangeText={form.set("clientId")}
+              autoCapitalize="none"
+              autoCorrect={false}
+              mono
             />
-            <KeyValue
-              label={t("Zero Trust compliant")}
-              value={yesNo(sessionResult.ztnaCompliant)}
-            />
-            {sessionResult.profileName ? (
-              <KeyValue
-                label={t("VPN Profile / Tunnel Name")}
-                value={sessionResult.profileName}
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Client Secret / PSK (optional)")}
+                  value={v.clientSecret}
+                  onChangeText={form.set("clientSecret")}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                  placeholder={
+                    cfg?.hasClientSecret
+                      ? t("Saved (enter a new value to rotate)")
+                      : t("Enter client secret or pre-shared key")
+                  }
+                  hint={cfg?.clientSecretHint ?? undefined}
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Telemetry / Management API Token (optional)")}
+                  value={v.apiToken}
+                  onChangeText={form.set("apiToken")}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                  placeholder={
+                    cfg?.hasApiToken
+                      ? t("Saved (enter a new value to rotate)")
+                      : t("Enter EMS or gateway API token")
+                  }
+                  hint={cfg?.apiTokenHint ?? undefined}
+                />
+              </View>
+            </View>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View
+                className={cn(isTabletOrWide && "min-w-[240px] flex-[1.4]")}
+              >
+                <Field
+                  label={t("Allowed CIDRs")}
+                  value={v.allowedCidrs}
+                  onChangeText={form.set("allowedCidrs")}
+                  area
+                  mono
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  hint={t("One per line or comma-separated")}
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                <Field
+                  label={t("Health Check Path (optional)")}
+                  value={v.healthCheckPath}
+                  onChangeText={form.set("healthCheckPath")}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+            </View>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Toggle
+                  label={t("Require Zero Trust Fabric Agent / posture tag")}
+                  value={requireZtnaPosture}
+                  onChange={setRequireZtnaPosture}
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Toggle
+                  label={t("VPN integration active")}
+                  value={isActive}
+                  onChange={setIsActive}
+                />
+              </View>
+            </View>
+            <View
+              className={cn(
+                "gap-stack",
+                isTabletOrWide && "flex-row justify-end",
+              )}
+            >
+              <Btn
+                label={t("Save VPN Configuration")}
+                loading={save.isPending}
+                disabled={!orgId || isBusy || canAdmin === false}
+                onPress={() => save.mutate()}
               />
-            ) : null}
-          </>
-        ) : null}
-      </Card>
+            </View>
+          </Card>
+        </View>
+      </View>
     </Screen>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

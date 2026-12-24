@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Text, View } from "react-native";
+import { Image, Text, useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -27,6 +27,7 @@ import {
 import { qk } from "@/lib/api";
 import { asList, enc, errorMessage, http } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 const ROLES = ["OWNER", "ADMIN", "EDITOR", "VIEWER"] as const;
 type Role = (typeof ROLES)[number];
@@ -135,7 +136,11 @@ export default function UserScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canAdmin } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const roleLabel = (value: Role): string =>
     t(ROLE_LABEL_KEYS[value], { defaultValue: value });
@@ -465,6 +470,147 @@ export default function UserScreen() {
 
   const usersListNotFound = isNotFoundError(usersQuery.error);
 
+  const renderUserCard = (item: UserProfileView) => {
+    const roleInOrg = getUserOrgRole(item, orgId);
+    const avatarSrc = item.avatarUrl?.trim() || "";
+    const showAvatar = Boolean(avatarSrc) && !failedAvatars[item.id];
+    const editable = canEditUser(item);
+
+    return (
+      <Card>
+        <View className="flex-row items-start gap-item">
+          <View className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-muted">
+            {showAvatar ? (
+              <Image
+                source={{ uri: avatarSrc }}
+                className="h-full w-full"
+                resizeMode="cover"
+                onError={() =>
+                  setFailedAvatars((prev) => ({
+                    ...prev,
+                    [item.id]: true,
+                  }))
+                }
+              />
+            ) : (
+              <Text className="font-body-semibold text-[14px] text-muted-foreground">
+                {getInitials(item.name, item.email)}
+              </Text>
+            )}
+          </View>
+
+          <View className="min-w-0 flex-1">
+            <View className="flex-row flex-wrap items-center gap-2">
+              <Text
+                numberOfLines={1}
+                className="font-body-semibold text-[16px] leading-[22px] text-foreground"
+              >
+                {item.name}
+              </Text>
+              {currentUser?.id === item.id ? (
+                <StatusBadge status="ACTIVE" label={t("You")} />
+              ) : null}
+            </View>
+            <Text
+              numberOfLines={1}
+              className="font-mono text-[12px] leading-[16px] text-muted-foreground"
+            >
+              {item.email}
+            </Text>
+            {item.jobTitle ? (
+              <Text
+                numberOfLines={1}
+                className="mt-0.5 text-[12px] leading-[16px] text-muted-foreground"
+              >
+                {item.jobTitle}
+              </Text>
+            ) : null}
+          </View>
+
+          <StatusBadge
+            status={item.isActive ? "ACTIVE" : "INACTIVE"}
+            label={item.isActive ? t("Active") : t("Inactive")}
+          />
+        </View>
+
+        {roleInOrg ? (
+          <KeyValue
+            label={t("Organization Role")}
+            value={
+              <StatusBadge status={roleInOrg} label={roleLabel(roleInOrg)} />
+            }
+          />
+        ) : null}
+
+        {item.phone ? (
+          <KeyValue label={t("Phone")} value={item.phone} mono />
+        ) : null}
+
+        {item.updatedAt ? (
+          <KeyValue
+            label={t("Updated")}
+            value={formatDate(item.updatedAt, i18n.language)}
+          />
+        ) : null}
+
+        {editable ? (
+          <View className="flex-row flex-wrap gap-stack">
+            <Btn
+              small
+              variant="secondary"
+              label={t("Edit")}
+              icon={icons.edit}
+              onPress={() => startEdit(item)}
+            />
+            <Btn
+              small
+              variant="secondary"
+              label={t("Password")}
+              icon={icons.key}
+              onPress={() => startPassword(item)}
+            />
+            {avatarSrc ? (
+              <Btn
+                small
+                variant="ghost"
+                label={t("Remove photo")}
+                icon={icons.trash}
+                loading={
+                  removeAvatar.isPending &&
+                  removeAvatar.variables?.id === item.id
+                }
+                disabled={removeAvatar.isPending}
+                onPress={() => removeAvatar.mutate(item)}
+              />
+            ) : null}
+          </View>
+        ) : null}
+      </Card>
+    );
+  };
+
+  const emptyContent =
+    usersQuery.isLoading || me.isLoading ? (
+      <SkeletonRows />
+    ) : usersQuery.error && !usersListNotFound ? undefined : (
+      <EmptyState
+        icon={icons.key}
+        title={t("No users found")}
+        hint={t(
+          "Add users to collaborate and manage access roles in this organization.",
+        )}
+        action={
+          canManageOrgUsers ? (
+            <Btn
+              label={t("Add User")}
+              icon={icons.plus}
+              onPress={startCreate}
+            />
+          ) : undefined
+        }
+      />
+    );
+
   return (
     <>
       <Screen<UserProfileView>
@@ -488,143 +634,16 @@ export default function UserScreen() {
           void usersQuery.refetch();
           void me.refetch();
         }}
-        list={{
-          data: filteredUsers,
-          keyExtractor: (item) => item.id,
-          renderItem: (item) => {
-            const roleInOrg = getUserOrgRole(item, orgId);
-            const avatarSrc = item.avatarUrl?.trim() || "";
-            const showAvatar = Boolean(avatarSrc) && !failedAvatars[item.id];
-            const editable = canEditUser(item);
-
-            return (
-              <Card>
-                <View className="flex-row items-start gap-item">
-                  <View className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-muted">
-                    {showAvatar ? (
-                      <Image
-                        source={{ uri: avatarSrc }}
-                        className="h-full w-full"
-                        resizeMode="cover"
-                        onError={() =>
-                          setFailedAvatars((prev) => ({
-                            ...prev,
-                            [item.id]: true,
-                          }))
-                        }
-                      />
-                    ) : (
-                      <Text className="font-body-semibold text-[14px] text-muted-foreground">
-                        {getInitials(item.name, item.email)}
-                      </Text>
-                    )}
-                  </View>
-
-                  <View className="flex-1">
-                    <View className="flex-row flex-wrap items-center gap-2">
-                      <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                        {item.name}
-                      </Text>
-                      {currentUser?.id === item.id ? (
-                        <StatusBadge status="ACTIVE" label={t("You")} />
-                      ) : null}
-                    </View>
-                    <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
-                      {item.email}
-                    </Text>
-                    {item.jobTitle ? (
-                      <Text className="mt-0.5 text-[12px] leading-[16px] text-muted-foreground">
-                        {item.jobTitle}
-                      </Text>
-                    ) : null}
-                  </View>
-
-                  <StatusBadge
-                    status={item.isActive ? "ACTIVE" : "INACTIVE"}
-                    label={item.isActive ? t("Active") : t("Inactive")}
-                  />
-                </View>
-
-                {roleInOrg ? (
-                  <KeyValue
-                    label={t("Organization Role")}
-                    value={
-                      <StatusBadge
-                        status={roleInOrg}
-                        label={roleLabel(roleInOrg)}
-                      />
-                    }
-                  />
-                ) : null}
-
-                {item.phone ? (
-                  <KeyValue label={t("Phone")} value={item.phone} mono />
-                ) : null}
-
-                {item.updatedAt ? (
-                  <KeyValue
-                    label={t("Updated")}
-                    value={formatDate(item.updatedAt, i18n.language)}
-                  />
-                ) : null}
-
-                {editable ? (
-                  <View className="flex-row flex-wrap gap-stack">
-                    <Btn
-                      small
-                      variant="secondary"
-                      label={t("Edit")}
-                      icon={icons.edit}
-                      onPress={() => startEdit(item)}
-                    />
-                    <Btn
-                      small
-                      variant="secondary"
-                      label={t("Password")}
-                      icon={icons.key}
-                      onPress={() => startPassword(item)}
-                    />
-                    {avatarSrc ? (
-                      <Btn
-                        small
-                        variant="ghost"
-                        label={t("Remove photo")}
-                        icon={icons.trash}
-                        loading={
-                          removeAvatar.isPending &&
-                          removeAvatar.variables?.id === item.id
-                        }
-                        disabled={removeAvatar.isPending}
-                        onPress={() => removeAvatar.mutate(item)}
-                      />
-                    ) : null}
-                  </View>
-                ) : null}
-              </Card>
-            );
-          },
-          empty:
-            usersQuery.isLoading || me.isLoading ? (
-              <SkeletonRows />
-            ) : usersQuery.error && !usersListNotFound ? undefined : (
-              <EmptyState
-                icon={icons.key}
-                title={t("No users found")}
-                hint={t(
-                  "Add users to collaborate and manage access roles in this organization.",
-                )}
-                action={
-                  canManageOrgUsers ? (
-                    <Btn
-                      label={t("Add User")}
-                      icon={icons.plus}
-                      onPress={startCreate}
-                    />
-                  ) : undefined
-                }
-              />
-            ),
-        }}
+        list={
+          isWide
+            ? undefined
+            : {
+                data: filteredUsers,
+                keyExtractor: (item) => item.id,
+                renderItem: renderUserCard,
+                empty: emptyContent,
+              }
+        }
       >
         <Field
           label={t("Search")}
@@ -653,100 +672,154 @@ export default function UserScreen() {
             onRetry={() => void usersQuery.refetch()}
           />
         ) : null}
-      </Screen>
 
+        {isWide ? (
+          filteredUsers.length === 0 ? (
+            emptyContent
+          ) : (
+            <View className="flex-row flex-wrap gap-item">
+              {filteredUsers.map((item) => (
+                <View
+                  key={item.id}
+                  className="min-w-[340px] flex-1 basis-[48%]"
+                >
+                  {renderUserCard(item)}
+                </View>
+              ))}
+            </View>
+          )
+        ) : null}
+      </Screen>
+      {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
       {/* Create / Edit User Sheet */}
       <Sheet
         visible={open}
         title={editing ? t("Edit Profile") : t("Create New User")}
         onClose={() => setOpen(false)}
         footer={
-          <Btn
-            label={editing ? t("Save profile") : t("Create User")}
-            loading={save.isPending}
-            disabled={
-              !orgId || !v.name.trim() || !v.email.trim() || save.isPending
-            }
-            onPress={() => save.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={editing ? t("Save profile") : t("Create User")}
+              loading={save.isPending}
+              disabled={
+                !orgId || !v.name.trim() || !v.email.trim() || save.isPending
+              }
+              onPress={() => save.mutate()}
+            />
+          </View>
         }
       >
         {formError ? <Banner tone="error">{formError}</Banner> : null}
 
-        <Field
-          label={t("Full Name *")}
-          value={v.name}
-          onChangeText={(text) => {
-            setFormError(null);
-            form.set("name")(text);
-          }}
-          autoCapitalize="words"
-          placeholder={t("Jane Doe")}
-          maxLength={LIMITS.name}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Full Name *")}
+              value={v.name}
+              onChangeText={(text) => {
+                setFormError(null);
+                form.set("name")(text);
+              }}
+              autoCapitalize="words"
+              placeholder={t("Jane Doe")}
+              maxLength={LIMITS.name}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Email *")}
+              value={v.email}
+              onChangeText={(text) => {
+                setFormError(null);
+                form.set("email")(text);
+              }}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              placeholder="jane.doe@company.com"
+              maxLength={LIMITS.email}
+            />
+          </View>
+        </View>
 
-        <Field
-          label={t("Email *")}
-          value={v.email}
-          onChangeText={(text) => {
-            setFormError(null);
-            form.set("email")(text);
-          }}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          placeholder="jane.doe@company.com"
-          maxLength={LIMITS.email}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Job Title")}
+              value={v.jobTitle}
+              onChangeText={form.set("jobTitle")}
+              placeholder={t("Senior Data Engineer")}
+              maxLength={LIMITS.jobTitle}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Phone")}
+              value={v.phone}
+              onChangeText={form.set("phone")}
+              keyboardType="phone-pad"
+              mono
+              placeholder="+1 555 010 9999"
+              maxLength={LIMITS.phone}
+            />
+          </View>
+        </View>
 
-        <Field
-          label={t("Job Title")}
-          value={v.jobTitle}
-          onChangeText={form.set("jobTitle")}
-          placeholder={t("Senior Data Engineer")}
-          maxLength={LIMITS.jobTitle}
-        />
-
-        <Field
-          label={t("Phone")}
-          value={v.phone}
-          onChangeText={form.set("phone")}
-          keyboardType="phone-pad"
-          mono
-          placeholder="+1 555 010 9999"
-          maxLength={LIMITS.phone}
-        />
-
-        <Field
-          label={t("Photo URL")}
-          value={v.avatarUrl.startsWith("data:image/") ? "" : v.avatarUrl}
-          onChangeText={(text) => {
-            setFormError(null);
-            form.set("avatarUrl")(text);
-          }}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder={
-            v.avatarUrl.startsWith("data:image/")
-              ? t("Uploaded image active (paste a URL to replace)")
-              : "https://example.com/photo.jpg"
-          }
-        />
-
-        {!editing ? (
-          <Field
-            label={t("Initial Password (Optional)")}
-            value={v.password}
-            onChangeText={(text) => {
-              setFormError(null);
-              form.set("password")(text);
-            }}
-            secureTextEntry
-            mono
-            placeholder={t("Min. 8 characters")}
-            maxLength={LIMITS.passwordMax}
-          />
-        ) : null}
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Photo URL")}
+              value={v.avatarUrl.startsWith("data:image/") ? "" : v.avatarUrl}
+              onChangeText={(text) => {
+                setFormError(null);
+                form.set("avatarUrl")(text);
+              }}
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder={
+                v.avatarUrl.startsWith("data:image/")
+                  ? t("Uploaded image active (paste a URL to replace)")
+                  : "https://example.com/photo.jpg"
+              }
+            />
+          </View>
+          {!editing ? (
+            <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+              <Field
+                label={t("Initial Password (Optional)")}
+                value={v.password}
+                onChangeText={(text) => {
+                  setFormError(null);
+                  form.set("password")(text);
+                }}
+                secureTextEntry
+                mono
+                placeholder={t("Min. 8 characters")}
+                maxLength={LIMITS.passwordMax}
+              />
+            </View>
+          ) : null}
+        </View>
 
         {canManageOrgUsers ? (
           <Chips
@@ -779,12 +852,19 @@ export default function UserScreen() {
         title={t("Password")}
         onClose={() => setPasswordOpen(false)}
         footer={
-          <Btn
-            label={t("Update password")}
-            loading={changePassword.isPending}
-            disabled={!pv.newPassword.trim() || changePassword.isPending}
-            onPress={() => changePassword.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={t("Update password")}
+              loading={changePassword.isPending}
+              disabled={!pv.newPassword.trim() || changePassword.isPending}
+              onPress={() => changePassword.mutate()}
+            />
+          </View>
         }
       >
         {passwordError ? <Banner tone="error">{passwordError}</Banner> : null}
@@ -798,34 +878,41 @@ export default function UserScreen() {
           </Body>
         ) : null}
 
-        <Field
-          label={t("Current Password (Optional for Admin Reset)")}
-          value={pv.currentPassword}
-          onChangeText={(text) => {
-            setPasswordError(null);
-            passwordForm.set("currentPassword")(text);
-          }}
-          secureTextEntry
-          mono
-          placeholder="••••••••"
-        />
-
-        <Field
-          label={t("New Password *")}
-          value={pv.newPassword}
-          onChangeText={(text) => {
-            setPasswordError(null);
-            passwordForm.set("newPassword")(text);
-          }}
-          secureTextEntry
-          mono
-          placeholder={t("Min. 8 characters")}
-          maxLength={LIMITS.passwordMax}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Current Password (Optional for Admin Reset)")}
+              value={pv.currentPassword}
+              onChangeText={(text) => {
+                setPasswordError(null);
+                passwordForm.set("currentPassword")(text);
+              }}
+              secureTextEntry
+              mono
+              placeholder="••••••••"
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("New Password *")}
+              value={pv.newPassword}
+              onChangeText={(text) => {
+                setPasswordError(null);
+                passwordForm.set("newPassword")(text);
+              }}
+              secureTextEntry
+              mono
+              placeholder={t("Min. 8 characters")}
+              maxLength={LIMITS.passwordMax}
+            />
+          </View>
+        </View>
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

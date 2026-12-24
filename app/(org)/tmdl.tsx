@@ -10,6 +10,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 
@@ -34,6 +35,7 @@ import {
 import { qk, type GlossaryTerm } from "@/lib/api";
 import { asList, enc, errorMessage, http } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 type TmdlStatus = "RAW" | "ENRICHED" | "FAILED";
 
@@ -132,6 +134,8 @@ function SafeSheet({
   children,
 }: SafeSheetProps) {
   const { t } = useTranslation();
+  const { width } = useWindowDimensions();
+  const isTabletOrWide = width >= 640;
 
   if (!visible) return null;
 
@@ -144,10 +148,22 @@ function SafeSheet({
     >
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : undefined}
-        className="flex-1 justify-end bg-black/50"
+        className={cn(
+          "flex-1 bg-black/50",
+          isTabletOrWide ? "items-center justify-center p-6" : "justify-end",
+        )}
       >
-        <Pressable className="flex-1" onPress={onClose} />
-        <View className="max-h-[88%] rounded-t-2xl border-t border-border bg-background p-4">
+        {!isTabletOrWide ? (
+          <Pressable className="flex-1" onPress={onClose} />
+        ) : null}
+        <View
+          className={cn(
+            "w-full border-border bg-background p-4",
+            isTabletOrWide
+              ? "max-h-[85%] max-w-[780px] rounded-2xl border p-6"
+              : "max-h-[88%] rounded-t-2xl border-t",
+          )}
+        >
           <View className="mb-3 flex-row items-center justify-between gap-2">
             <Text className="flex-1 font-body-semibold text-[16px] text-foreground">
               {title}
@@ -175,7 +191,11 @@ export default function TmdlScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canAdmin } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const docsQuery = useOrgQuery<TmdlDocument[]>(orgId, "/tmdl", {
     enabled: Boolean(orgId),
@@ -386,6 +406,89 @@ export default function TmdlScreen() {
     setUploadOpen(true);
   };
 
+  const renderDocCard = (doc: TmdlDocument) => (
+    <Card>
+      <View className="flex-row items-start justify-between gap-item">
+        <View className="min-w-0 flex-1">
+          <Text
+            numberOfLines={1}
+            className="font-body-semibold text-[16px] leading-[22px] text-foreground"
+          >
+            {doc.name}
+          </Text>
+          {doc.tableName ? (
+            <Text
+              numberOfLines={1}
+              className="font-mono text-[12px] text-muted-foreground"
+            >
+              {doc.tableName}
+            </Text>
+          ) : null}
+        </View>
+        <StatusBadge status={doc.status} label={t(doc.status)} />
+      </View>
+
+      {doc.errorMessage ? (
+        <Banner tone="error">{doc.errorMessage}</Banner>
+      ) : null}
+
+      <KeyValue
+        label={t("Created")}
+        value={formatDate(doc.createdAt, i18n.language)}
+      />
+
+      <View className="flex-row flex-wrap gap-stack">
+        <Btn
+          small
+          variant="secondary"
+          label={t("Inspect")}
+          onPress={() => setInspectDoc(doc)}
+        />
+        <Btn
+          small
+          label={
+            doc.status === "ENRICHED"
+              ? t("Re-enrich with AI")
+              : t("Enrich with AI")
+          }
+          loading={enrichDoc.isPending && enrichDoc.variables?.id === doc.id}
+          disabled={enrichDoc.isPending}
+          onPress={() => enrichDoc.mutate(doc)}
+        />
+        {canAdmin ? (
+          <Btn
+            small
+            variant="ghost"
+            label={t("Delete")}
+            icon={icons.trash}
+            loading={deleteDoc.isPending && deleteDoc.variables?.id === doc.id}
+            disabled={deleteDoc.isPending}
+            onPress={() => void askDelete(doc)}
+          />
+        ) : null}
+      </View>
+    </Card>
+  );
+
+  const emptyContent = docsQuery.isLoading ? (
+    <SkeletonRows />
+  ) : docsQuery.error ? undefined : (
+    <EmptyState
+      icon={icons.key}
+      title={t("No TMDL documents yet")}
+      hint={t(
+        "Upload a .tmdl file to start AI enrichment and Glossary synchronization.",
+      )}
+      action={
+        <Btn
+          label={t("Upload .tmdl")}
+          icon={icons.plus}
+          onPress={openUploadSheet}
+        />
+      }
+    />
+  );
+
   return (
     <>
       <Screen<TmdlDocument>
@@ -402,89 +505,16 @@ export default function TmdlScreen() {
         ]}
         refreshing={docsQuery.isRefetching}
         onRefresh={() => void docsQuery.refetch()}
-        list={{
-          data: filteredDocs,
-          keyExtractor: (doc) => doc.id,
-          renderItem: (doc) => (
-            <Card>
-              <View className="flex-row items-start justify-between gap-item">
-                <View className="flex-1">
-                  <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                    {doc.name}
-                  </Text>
-                  {doc.tableName ? (
-                    <Text className="font-mono text-[12px] text-muted-foreground">
-                      {doc.tableName}
-                    </Text>
-                  ) : null}
-                </View>
-                <StatusBadge status={doc.status} label={t(doc.status)} />
-              </View>
-
-              {doc.errorMessage ? (
-                <Banner tone="error">{doc.errorMessage}</Banner>
-              ) : null}
-
-              <KeyValue
-                label={t("Created")}
-                value={formatDate(doc.createdAt, i18n.language)}
-              />
-
-              <View className="flex-row flex-wrap gap-stack">
-                <Btn
-                  small
-                  variant="secondary"
-                  label={t("Inspect")}
-                  onPress={() => setInspectDoc(doc)}
-                />
-                <Btn
-                  small
-                  label={
-                    doc.status === "ENRICHED"
-                      ? t("Re-enrich with AI")
-                      : t("Enrich with AI")
-                  }
-                  loading={
-                    enrichDoc.isPending && enrichDoc.variables?.id === doc.id
-                  }
-                  disabled={enrichDoc.isPending}
-                  onPress={() => enrichDoc.mutate(doc)}
-                />
-                {canAdmin ? (
-                  <Btn
-                    small
-                    variant="ghost"
-                    label={t("Delete")}
-                    icon={icons.trash}
-                    loading={
-                      deleteDoc.isPending && deleteDoc.variables?.id === doc.id
-                    }
-                    disabled={deleteDoc.isPending}
-                    onPress={() => void askDelete(doc)}
-                  />
-                ) : null}
-              </View>
-            </Card>
-          ),
-          empty: docsQuery.isLoading ? (
-            <SkeletonRows />
-          ) : docsQuery.error ? undefined : (
-            <EmptyState
-              icon={icons.key}
-              title={t("No TMDL documents yet")}
-              hint={t(
-                "Upload a .tmdl file to start AI enrichment and Glossary synchronization.",
-              )}
-              action={
-                <Btn
-                  label={t("Upload .tmdl")}
-                  icon={icons.plus}
-                  onPress={openUploadSheet}
-                />
+        list={
+          isWide
+            ? undefined
+            : {
+                data: filteredDocs,
+                keyExtractor: (doc) => doc.id,
+                renderItem: renderDocCard,
+                empty: emptyContent,
               }
-            />
-          ),
-        }}
+        }
       >
         <Field
           label={t("Search")}
@@ -518,6 +548,20 @@ export default function TmdlScreen() {
             ].join("\n")}
           </Banner>
         ) : null}
+
+        {isWide ? (
+          filteredDocs.length === 0 ? (
+            emptyContent
+          ) : (
+            <View className="flex-row flex-wrap gap-item">
+              {filteredDocs.map((doc) => (
+                <View key={doc.id} className="min-w-[340px] flex-1 basis-[48%]">
+                  {renderDocCard(doc)}
+                </View>
+              ))}
+            </View>
+          )
+        ) : null}
       </Screen>
 
       {/* Upload .tmdl Sheet */}
@@ -526,45 +570,74 @@ export default function TmdlScreen() {
         title={t("Upload TMDL Document")}
         onClose={() => setUploadOpen(false)}
         footer={
-          <Btn
-            label={t("Upload")}
-            loading={uploadDoc.isPending}
-            disabled={!orgId || !v.name.trim() || !v.rawContent.trim()}
-            onPress={() => uploadDoc.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={t("Upload")}
+              loading={uploadDoc.isPending}
+              disabled={!orgId || !v.name.trim() || !v.rawContent.trim()}
+              onPress={() => uploadDoc.mutate()}
+            />
+          </View>
         }
       >
         {uploadError ? <Banner tone="error">{uploadError}</Banner> : null}
 
-        <Btn
-          small
-          variant="secondary"
-          label={t("Choose .tmdl file")}
-          onPress={() => void pickTmdlFile()}
-        />
-
-        <Field
-          label={t("File Name (.tmdl)")}
-          value={v.name}
-          onChangeText={(text) => {
-            setUploadError(null);
-            form.set("name")(text);
-          }}
-          placeholder="DimCustomer.tmdl"
-          mono
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-
-        <Field
-          label={t("Table Name (Optional)")}
-          value={v.tableName}
-          onChangeText={form.set("tableName")}
-          placeholder="DimCustomer"
-          mono
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
+        <View
+          className={cn(
+            "gap-stack",
+            isTabletOrWide && "flex-row items-center justify-between",
+          )}
+        >
+          <Btn
+            small
+            variant="secondary"
+            label={t("Choose .tmdl file")}
+            onPress={() => void pickTmdlFile()}
+          />
+          <Body muted>
+            {t(
+              "Only .tmdl files are accepted. After upload, run AI enrichment to generate descriptions and sync Glossary terms.",
+            )}
+          </Body>
+        </View>
+        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("File Name (.tmdl)")}
+              value={v.name}
+              onChangeText={(text) => {
+                setUploadError(null);
+                form.set("name")(text);
+              }}
+              placeholder="DimCustomer.tmdl"
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Table Name (Optional)")}
+              value={v.tableName}
+              onChangeText={form.set("tableName")}
+              placeholder="DimCustomer"
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+        </View>
 
         <Field
           label={t("TMDL Content")}
@@ -578,12 +651,6 @@ export default function TmdlScreen() {
           autoCapitalize="none"
           autoCorrect={false}
         />
-
-        <Body muted>
-          {t(
-            "Only .tmdl files are accepted. After upload, run AI enrichment to generate descriptions and sync Glossary terms.",
-          )}
-        </Body>
       </SafeSheet>
 
       {/* Inspect TMDL Sheet */}
@@ -592,7 +659,12 @@ export default function TmdlScreen() {
         title={inspectDoc ? inspectDoc.name : t("Inspect TMDL")}
         onClose={() => setInspectDoc(null)}
         footer={
-          <View className="flex-row gap-stack">
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
             {inspectDoc ? (
               <Btn
                 label={
@@ -618,43 +690,78 @@ export default function TmdlScreen() {
       >
         {inspectDoc ? (
           <>
-            <KeyValue
-              label={t("Status")}
-              value={
-                <StatusBadge
-                  status={inspectDoc.status}
-                  label={t(inspectDoc.status)}
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                <KeyValue
+                  label={t("Status")}
+                  value={
+                    <StatusBadge
+                      status={inspectDoc.status}
+                      label={t(inspectDoc.status)}
+                    />
+                  }
                 />
-              }
-            />
-            {inspectDoc.tableName ? (
-              <KeyValue label={t("Table")} value={inspectDoc.tableName} mono />
-            ) : null}
+              </View>
+              {inspectDoc.tableName ? (
+                <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                  <KeyValue
+                    label={t("Table")}
+                    value={inspectDoc.tableName}
+                    mono
+                  />
+                </View>
+              ) : null}
+            </View>
 
-            <Text className="font-body-semibold text-[13px] text-foreground">
-              {t("Original TMDL")}
-            </Text>
-            <ScrollView horizontal className="max-h-60 rounded-md bg-muted p-3">
-              <Text className="font-mono text-[12px] leading-[18px] text-foreground">
-                {inspectDoc.rawContent}
-              </Text>
-            </ScrollView>
+            <View
+              className={cn(
+                "gap-item",
+                isWide ? "flex-row items-start" : "flex-col",
+              )}
+            >
+              <View
+                className={cn(isWide ? "min-w-0 flex-1 gap-1.5" : "gap-1.5")}
+              >
+                <Text className="font-body-semibold text-[13px] text-foreground">
+                  {t("Original TMDL")}
+                </Text>
+                <ScrollView
+                  horizontal
+                  className="max-h-60 rounded-md bg-muted p-3"
+                >
+                  <Text className="font-mono text-[12px] leading-[18px] text-foreground">
+                    {inspectDoc.rawContent}
+                  </Text>
+                </ScrollView>
+              </View>
 
-            <Text className="font-body-semibold text-[13px] text-foreground">
-              {t("AI-Enriched TMDL")}
-            </Text>
-            <ScrollView horizontal className="max-h-60 rounded-md bg-muted p-3">
-              <Text className="font-mono text-[12px] leading-[18px] text-foreground">
-                {inspectDoc.enrichedContent ??
-                  t("Not enriched yet. Run AI enrichment to generate output.")}
-              </Text>
-            </ScrollView>
+              <View
+                className={cn(isWide ? "min-w-0 flex-1 gap-1.5" : "gap-1.5")}
+              >
+                <Text className="font-body-semibold text-[13px] text-foreground">
+                  {t("AI-Enriched TMDL")}
+                </Text>
+                <ScrollView
+                  horizontal
+                  className="max-h-60 rounded-md bg-muted p-3"
+                >
+                  <Text className="font-mono text-[12px] leading-[18px] text-foreground">
+                    {inspectDoc.enrichedContent ??
+                      t(
+                        "Not enriched yet. Run AI enrichment to generate output.",
+                      )}
+                  </Text>
+                </ScrollView>
+              </View>
+            </View>
           </>
         ) : null}
       </SafeSheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

@@ -2,7 +2,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -25,6 +25,7 @@ import {
 import { type GlossaryTerm } from "@/lib/api";
 import { asList, errorMessage, http } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 type TmdlDocumentInput = {
   fileName: string;
@@ -244,7 +245,11 @@ const INITIAL_FORM = {
 export default function TmdlCompareScreen() {
   const { t } = useTranslation();
   const toast = useToast();
+  const { width } = useWindowDimensions();
   const { orgId } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const docsQuery = useOrgQuery<TmdlDocRecord[]>(orgId, "/tmdl", {
     enabled: Boolean(orgId),
@@ -392,6 +397,88 @@ export default function TmdlCompareScreen() {
     [savedDocs, t],
   );
 
+  const renderObjectCard = (obj: TmdlObjectImprovement) => {
+    const highlights = Array.isArray(obj.highlights) ? obj.highlights : [];
+    return (
+      <Card>
+        <View className="flex-row items-start justify-between gap-item">
+          <View className="min-w-0 flex-1">
+            <Text
+              numberOfLines={1}
+              className="font-mono text-[11px] uppercase text-muted-foreground"
+            >
+              {t(obj.kind)}
+              {obj.parentTable
+                ? ` · ${t("in {{table}}", { table: obj.parentTable })}`
+                : ""}
+            </Text>
+            <Text
+              numberOfLines={1}
+              className="font-body-semibold text-[16px] leading-[22px] text-foreground"
+            >
+              {obj.name}
+            </Text>
+          </View>
+          <StatusBadge
+            status={String(obj.status ?? "").toUpperCase()}
+            label={t(obj.status)}
+          />
+        </View>
+
+        <KeyValue
+          label={t("Original Description")}
+          value={obj.originalDescription ?? t("None")}
+        />
+        <KeyValue
+          label={t("Enriched Description")}
+          value={obj.enrichedDescription ?? t("None")}
+        />
+
+        {highlights.length > 0 ? (
+          <View className="gap-1">
+            {highlights.map((highlight, idx) => (
+              <Text
+                key={`${obj.key}-h-${idx}`}
+                className="text-[12px] leading-[18px] text-muted-foreground"
+              >
+                • {highlight}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+      </Card>
+    );
+  };
+
+  const emptyObjectContent = result ? (
+    <EmptyState
+      icon={icons.key}
+      title={t("No object changes to display with current filter.")}
+      hint={t(
+        "Toggle unchanged objects in the comparison sheet to inspect all TMDL objects.",
+      )}
+    />
+  ) : (
+    <EmptyState
+      icon={icons.key}
+      title={t("Compare TMDL & Glossary")}
+      hint={t(
+        "Open the comparison form to edit inputs, load a stored TMDL document, and run the diff.",
+      )}
+      action={
+        <Btn
+          label={t("Compare TMDL & Glossary")}
+          icon={icons.play}
+          disabled={!orgId || compare.isPending}
+          onPress={() => {
+            compare.reset();
+            setSheetOpen(true);
+          }}
+        />
+      }
+    />
+  );
+
   return (
     <>
       <Screen<TmdlObjectImprovement>
@@ -414,86 +501,16 @@ export default function TmdlCompareScreen() {
           void docsQuery.refetch();
           void glossaryQuery.refetch();
         }}
-        list={{
-          data: activeFile?.objects ?? [],
-          keyExtractor: (item) => item.key,
-          renderItem: (obj) => {
-            const highlights = Array.isArray(obj.highlights)
-              ? obj.highlights
-              : [];
-            return (
-              <Card>
-                <View className="flex-row items-start justify-between gap-item">
-                  <View className="flex-1">
-                    <Text className="font-mono text-[11px] uppercase text-muted-foreground">
-                      {t(obj.kind)}
-                      {obj.parentTable
-                        ? ` · ${t("in {{table}}", { table: obj.parentTable })}`
-                        : ""}
-                    </Text>
-                    <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                      {obj.name}
-                    </Text>
-                  </View>
-                  <StatusBadge
-                    status={String(obj.status ?? "").toUpperCase()}
-                    label={t(obj.status)}
-                  />
-                </View>
-
-                <KeyValue
-                  label={t("Original Description")}
-                  value={obj.originalDescription ?? t("None")}
-                />
-                <KeyValue
-                  label={t("Enriched Description")}
-                  value={obj.enrichedDescription ?? t("None")}
-                />
-
-                {highlights.length > 0 ? (
-                  <View className="gap-1">
-                    {highlights.map((highlight, idx) => (
-                      <Text
-                        key={`${obj.key}-h-${idx}`}
-                        className="text-[12px] leading-[18px] text-muted-foreground"
-                      >
-                        • {highlight}
-                      </Text>
-                    ))}
-                  </View>
-                ) : null}
-              </Card>
-            );
-          },
-          empty: result ? (
-            <EmptyState
-              icon={icons.key}
-              title={t("No object changes to display with current filter.")}
-              hint={t(
-                "Toggle unchanged objects in the comparison sheet to inspect all TMDL objects.",
-              )}
-            />
-          ) : (
-            <EmptyState
-              icon={icons.key}
-              title={t("Compare TMDL & Glossary")}
-              hint={t(
-                "Open the comparison form to edit inputs, load a stored TMDL document, and run the diff.",
-              )}
-              action={
-                <Btn
-                  label={t("Compare TMDL & Glossary")}
-                  icon={icons.play}
-                  disabled={!orgId || compare.isPending}
-                  onPress={() => {
-                    compare.reset();
-                    setSheetOpen(true);
-                  }}
-                />
+        list={
+          isWide
+            ? undefined
+            : {
+                data: activeFile?.objects ?? [],
+                keyExtractor: (item) => item.key,
+                renderItem: renderObjectCard,
+                empty: emptyObjectContent,
               }
-            />
-          ),
-        }}
+        }
       >
         {errorMsg ? (
           <ErrorBox
@@ -504,106 +521,161 @@ export default function TmdlCompareScreen() {
         ) : null}
 
         <Card>
-          <KeyValue label={t("TMDL File Name")} value={v.fileName} mono />
-          <KeyValue
-            label={t("Glossary Terms ({{count}})", {
-              count: parsedGlossary.length,
-            })}
-            value={String(parsedGlossary.length)}
-          />
-          <View className="flex-row flex-wrap gap-stack">
-            <Btn
-              small
-              variant="secondary"
-              label={t("Edit inputs")}
-              icon={icons.edit}
-              onPress={() => {
-                compare.reset();
-                setSheetOpen(true);
-              }}
-            />
-            <Btn
-              small
-              label={t("Compare TMDL & Glossary")}
-              icon={icons.play}
-              loading={compare.isPending}
-              disabled={!orgId || compare.isPending}
-              onPress={() => compare.mutate()}
-            />
+          <View
+            className={cn(
+              "gap-item",
+              isTabletOrWide
+                ? "flex-row flex-wrap items-center justify-between"
+                : "flex-col",
+            )}
+          >
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
+              )}
+            >
+              <KeyValue label={t("TMDL File Name")} value={v.fileName} mono />
+              <KeyValue
+                label={t("Glossary Terms ({{count}})", {
+                  count: parsedGlossary.length,
+                })}
+                value={String(parsedGlossary.length)}
+              />
+            </View>
+            <View className="flex-row flex-wrap gap-stack">
+              <Btn
+                small
+                variant="secondary"
+                label={t("Edit inputs")}
+                icon={icons.edit}
+                onPress={() => {
+                  compare.reset();
+                  setSheetOpen(true);
+                }}
+              />
+              <Btn
+                small
+                label={t("Compare TMDL & Glossary")}
+                icon={icons.play}
+                loading={compare.isPending}
+                disabled={!orgId || compare.isPending}
+                onPress={() => compare.mutate()}
+              />
+            </View>
           </View>
         </Card>
-
+        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
         {result ? (
           <>
             <Card>
-              <KeyValue
-                label={t("Objects Improved")}
-                value={String(result.totals.objectsImproved)}
-              />
-              <KeyValue
-                label={t("Descriptions Added / Refined")}
-                value={String(result.totals.descriptionsAddedOrImproved)}
-              />
-              <KeyValue
-                label={t("Glossary Terms Matched")}
-                value={`${result.totals.glossaryTermsMatched}/${result.totals.glossaryTermsEvaluated}`}
-              />
-              <KeyValue
-                label={t("Newly Covered Terms")}
-                value={String(result.totals.glossaryTermsNewlyCovered)}
-              />
+              <View
+                className={cn(
+                  "gap-item",
+                  isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
+                )}
+              >
+                <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                  <KeyValue
+                    label={t("Objects Improved")}
+                    value={String(result.totals.objectsImproved)}
+                  />
+                </View>
+                <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                  <KeyValue
+                    label={t("Descriptions Added / Refined")}
+                    value={String(result.totals.descriptionsAddedOrImproved)}
+                  />
+                </View>
+                <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                  <KeyValue
+                    label={t("Glossary Terms Matched")}
+                    value={`${result.totals.glossaryTermsMatched}/${result.totals.glossaryTermsEvaluated}`}
+                  />
+                </View>
+                <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                  <KeyValue
+                    label={t("Newly Covered Terms")}
+                    value={String(result.totals.glossaryTermsNewlyCovered)}
+                  />
+                </View>
+              </View>
             </Card>
 
-            {result.overallHighlights.length > 0 ? (
-              <Card>
-                <Text className="font-body-semibold text-[14px] text-foreground">
-                  {t("Key Improvements")}
-                </Text>
-                {result.overallHighlights.map((item, idx) => (
-                  <Body key={`hl-${idx}`} muted>
-                    • {item}
-                  </Body>
-                ))}
-              </Card>
-            ) : null}
-
-            {result.glossarySummary.length > 0 ? (
-              <Card>
-                <Text className="font-body-semibold text-[14px] text-foreground">
-                  {t("Glossary Alignment Summary")}
-                </Text>
-                {result.glossarySummary.map((g, idx) => (
-                  <View
-                    key={`${g.termId ?? g.term}-${idx}`}
-                    className="gap-1 border-t border-border pt-2"
-                  >
-                    <Text className="font-body-semibold text-[13px] text-foreground">
-                      {g.term}
+            <View
+              className={cn(
+                "w-full gap-item",
+                isWide ? "flex-row items-start" : "flex-col",
+              )}
+            >
+              {result.overallHighlights.length > 0 ? (
+                <View className={cn(isWide ? "min-w-0 flex-1" : "w-full")}>
+                  <Card>
+                    <Text className="font-body-semibold text-[14px] text-foreground">
+                      {t("Key Improvements")}
                     </Text>
-                    <KeyValue
-                      label={t("Original")}
-                      value={g.presentInOriginal ? t("Yes") : t("No")}
-                    />
-                    <KeyValue
-                      label={t("Enriched")}
-                      value={g.presentInEnriched ? t("Yes") : t("No")}
-                    />
-                    <KeyValue
-                      label={t("New Coverage")}
-                      value={g.newlyCoveredByEnrichment ? t("Yes") : t("No")}
-                    />
-                    <KeyValue
-                      label={t("Matched Aliases")}
-                      value={
-                        g.matchedAliases?.length
-                          ? g.matchedAliases.join(", ")
-                          : "—"
-                      }
-                    />
-                  </View>
-                ))}
-              </Card>
-            ) : null}
+                    {result.overallHighlights.map((item, idx) => (
+                      <Body key={`hl-${idx}`} muted>
+                        • {item}
+                      </Body>
+                    ))}
+                  </Card>
+                </View>
+              ) : null}
+
+              {result.glossarySummary.length > 0 ? (
+                <View className={cn(isWide ? "min-w-0 flex-[1.3]" : "w-full")}>
+                  <Card>
+                    <Text className="font-body-semibold text-[14px] text-foreground">
+                      {t("Glossary Alignment Summary")}
+                    </Text>
+                    <View
+                      className={cn(
+                        "gap-stack",
+                        isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
+                      )}
+                    >
+                      {result.glossarySummary.map((g, idx) => (
+                        <View
+                          key={`${g.termId ?? g.term}-${idx}`}
+                          className={cn(
+                            "gap-1 border-t border-border pt-2",
+                            isTabletOrWide &&
+                              "min-w-[240px] flex-1 basis-[48%]",
+                          )}
+                        >
+                          <Text className="font-body-semibold text-[13px] text-foreground">
+                            {g.term}
+                          </Text>
+                          <KeyValue
+                            label={t("Original")}
+                            value={g.presentInOriginal ? t("Yes") : t("No")}
+                          />
+                          <KeyValue
+                            label={t("Enriched")}
+                            value={g.presentInEnriched ? t("Yes") : t("No")}
+                          />
+                          <KeyValue
+                            label={t("New Coverage")}
+                            value={
+                              g.newlyCoveredByEnrichment ? t("Yes") : t("No")
+                            }
+                          />
+                          <KeyValue
+                            label={t("Matched Aliases")}
+                            value={
+                              g.matchedAliases?.length
+                                ? g.matchedAliases.join(", ")
+                                : "—"
+                            }
+                          />
+                        </View>
+                      ))}
+                    </View>
+                  </Card>
+                </View>
+              ) : null}
+            </View>
 
             {result.files.length > 1 ? (
               <Chips
@@ -649,6 +721,23 @@ export default function TmdlCompareScreen() {
                 ) : null}
               </Card>
             ) : null}
+
+            {isWide ? (
+              (activeFile?.objects.length ?? 0) === 0 ? (
+                emptyObjectContent
+              ) : (
+                <View className="flex-row flex-wrap gap-item">
+                  {activeFile!.objects.map((obj) => (
+                    <View
+                      key={obj.key}
+                      className="min-w-[340px] flex-1 basis-[48%]"
+                    >
+                      {renderObjectCard(obj)}
+                    </View>
+                  ))}
+                </View>
+              )
+            ) : null}
           </>
         ) : null}
       </Screen>
@@ -658,16 +747,23 @@ export default function TmdlCompareScreen() {
         title={t("Compare TMDL & Glossary")}
         onClose={() => setSheetOpen(false)}
         footer={
-          <Btn
-            label={
-              compare.isPending
-                ? t("Comparing...")
-                : t("Compare TMDL & Glossary")
-            }
-            loading={compare.isPending}
-            disabled={!orgId || compare.isPending}
-            onPress={() => compare.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={
+                compare.isPending
+                  ? t("Comparing...")
+                  : t("Compare TMDL & Glossary")
+              }
+              loading={compare.isPending}
+              disabled={!orgId || compare.isPending}
+              onPress={() => compare.mutate()}
+            />
+          </View>
         }
       >
         {compare.error ? (
@@ -685,45 +781,65 @@ export default function TmdlCompareScreen() {
           />
         ) : null}
 
-        <Field
-          label={t("TMDL File Name")}
-          value={v.fileName}
-          onChangeText={form.set("fileName")}
-          placeholder="tables/FactOrders.tmdl"
-          mono
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("TMDL File Name")}
+              value={v.fileName}
+              onChangeText={form.set("fileName")}
+              placeholder="tables/FactOrders.tmdl"
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Semantic Model ID (Optional)")}
+              value={v.semanticModelId}
+              onChangeText={form.set("semanticModelId")}
+              placeholder={t("model-id")}
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+        </View>
 
-        <Field
-          label={t("Semantic Model ID (Optional)")}
-          value={v.semanticModelId}
-          onChangeText={form.set("semanticModelId")}
-          placeholder={t("model-id")}
-          mono
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-
-        <Field
-          label={t("Original TMDL")}
-          value={v.originalContent}
-          onChangeText={form.set("originalContent")}
-          multiline
-          mono
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-
-        <Field
-          label={t("AI-Enriched TMDL")}
-          value={v.enrichedContent}
-          onChangeText={form.set("enrichedContent")}
-          multiline
-          mono
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isWide ? "flex-row items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isWide && "min-w-0 flex-1")}>
+            <Field
+              label={t("Original TMDL")}
+              value={v.originalContent}
+              onChangeText={form.set("originalContent")}
+              multiline
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          <View className={cn(isWide && "min-w-0 flex-1")}>
+            <Field
+              label={t("AI-Enriched TMDL")}
+              value={v.enrichedContent}
+              onChangeText={form.set("enrichedContent")}
+              multiline
+              mono
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+        </View>
 
         <Field
           label={t("Glossary Terms ({{count}})", {
@@ -746,7 +862,4 @@ export default function TmdlCompareScreen() {
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }
