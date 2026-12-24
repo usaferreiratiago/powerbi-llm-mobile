@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -31,6 +31,7 @@ import { pickTextFile, saveAndShare } from "@/lib/files";
 import { asList, enc, errorMessage, http, orgPath } from "@/lib/http";
 import { splitList } from "@/lib/roles";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 type Priority = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
 const PRIORITIES: Priority[] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
@@ -87,8 +88,12 @@ export default function GoldenQuestionsScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canEdit } = useOrg();
   const base = `${orgPath(orgId)}/golden-questions`;
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const questionsQueryKey = useMemo(
     () => qk.feature(orgId, "/golden-questions"),
@@ -286,6 +291,171 @@ export default function GoldenQuestionsScreen() {
 
   const totalCount = Array.isArray(questions.data) ? questions.data.length : 0;
 
+  const renderQuestionCard = (item: GoldenQuestion) => {
+    const itemPriority = normalizePriority(item.priority);
+    const targetTables = toStringArray(item.targetTables);
+    const targetMeasures = toStringArray(item.targetMeasures);
+    const tags = toStringArray(item.tags);
+
+    return (
+      <Card>
+        <View className="flex-row flex-wrap items-center gap-stack">
+          <Badge label={item.category} tone="info" />
+          <StatusBadge status={itemPriority} label={t(itemPriority)} />
+          {!item.isActive ? <Badge label={t("Inactive")} /> : null}
+        </View>
+        <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
+          {item.question}
+        </Text>
+        {item.expectedAnswerHint ? (
+          <Body muted>{item.expectedAnswerHint}</Body>
+        ) : null}
+        {targetTables.length || targetMeasures.length ? (
+          <Text className="font-mono text-[12px] leading-[18px] text-muted-foreground">
+            {[...targetTables, ...targetMeasures].join(" · ")}
+          </Text>
+        ) : null}
+        {tags.length ? (
+          <View className="flex-row flex-wrap gap-stack">
+            {tags.map((tag) => (
+              <Badge key={tag} label={tag} />
+            ))}
+          </View>
+        ) : null}
+        {item.lastAiAnswer ? (
+          <View className="gap-inline rounded-control bg-muted p-[12px]">
+            <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
+              {t("Last AI answer")}
+              {item.lastAiProvider ? ` · ${item.lastAiProvider}` : ""}
+              {item.lastAiEvaluatedAt
+                ? ` · ${formatDate(item.lastAiEvaluatedAt, i18n.language)}`
+                : ""}
+            </Text>
+            <Text
+              selectable
+              className="font-body text-[14px] leading-[20px] text-foreground"
+            >
+              {item.lastAiAnswer}
+            </Text>
+          </View>
+        ) : null}
+        <View className="flex-row flex-wrap gap-stack">
+          <Btn
+            small
+            variant="secondary"
+            label={t("Evaluate")}
+            icon={icons.play}
+            loading={evaluate.isPending && evaluate.variables?.id === item.id}
+            disabled={evaluate.isPending}
+            onPress={() => evaluate.mutate(item)}
+          />
+          {canEdit ? (
+            <Btn
+              small
+              variant="secondary"
+              label={t("Edit")}
+              icon={icons.edit}
+              onPress={() => startEdit(item)}
+            />
+          ) : null}
+          {canEdit ? (
+            <Btn
+              small
+              variant="ghost"
+              label={t("Delete")}
+              icon={icons.trash}
+              loading={remove.isPending && remove.variables?.id === item.id}
+              onPress={() => void askRemove(item)}
+            />
+          ) : null}
+        </View>
+      </Card>
+    );
+  };
+
+  const emptyContent = questions.isLoading ? (
+    <SkeletonRows />
+  ) : questions.error ? undefined : totalCount > 0 && filtered.length === 0 ? (
+    <EmptyState
+      icon={icons.star}
+      title={t("No matching questions")}
+      hint={t(
+        'No golden questions matched "{{query}}". Try another search term.',
+        { query: search.trim() },
+      )}
+      action={
+        <Btn
+          variant="secondary"
+          label={t("Clear search")}
+          onPress={() => {
+            setSearch("");
+            setPage(1);
+          }}
+        />
+      }
+    />
+  ) : (
+    <EmptyState
+      icon={icons.star}
+      title={t("No golden questions")}
+      hint={t(
+        "Add the questions your business asks most, then evaluate the AI against them.",
+      )}
+      action={
+        canEdit ? (
+          <Btn
+            label={t("New question")}
+            icon={icons.plus}
+            onPress={startCreate}
+          />
+        ) : undefined
+      }
+    />
+  );
+
+  const paginationFooter =
+    filtered.length > 0 ? (
+      <View
+        className={cn(
+          "gap-item",
+          isTabletOrWide
+            ? "flex-row flex-wrap items-center justify-between"
+            : "flex-col",
+        )}
+      >
+        <Chips
+          label={t("Per page:")}
+          options={PAGE_SIZES.map((value) => ({ value, label: value }))}
+          value={pageSize}
+          onChange={(value) => {
+            setPageSize(value as (typeof PAGE_SIZES)[number]);
+            setPage(1);
+          }}
+        />
+        {pages > 1 ? (
+          <View className="flex-row items-center justify-between gap-item">
+            <Btn
+              small
+              variant="secondary"
+              label={t("Previous")}
+              disabled={safePage <= 1}
+              onPress={() => setPage((p) => Math.max(1, p - 1))}
+            />
+            <Body muted>
+              {t("Page")} {safePage} / {pages}
+            </Body>
+            <Btn
+              small
+              variant="secondary"
+              label={t("Next")}
+              disabled={safePage >= pages}
+              onPress={() => setPage((p) => Math.min(pages, p + 1))}
+            />
+          </View>
+        ) : null}
+      </View>
+    ) : undefined;
+
   return (
     <>
       <Screen<GoldenQuestion>
@@ -319,170 +489,17 @@ export default function GoldenQuestionsScreen() {
         }
         refreshing={questions.isRefetching}
         onRefresh={() => void questions.refetch()}
-        list={{
-          data: visible,
-          keyExtractor: (item) => item.id,
-          renderItem: (item) => {
-            const itemPriority = normalizePriority(item.priority);
-            const targetTables = toStringArray(item.targetTables);
-            const targetMeasures = toStringArray(item.targetMeasures);
-            const tags = toStringArray(item.tags);
-
-            return (
-              <Card>
-                <View className="flex-row flex-wrap items-center gap-stack">
-                  <Badge label={item.category} tone="info" />
-                  <StatusBadge status={itemPriority} label={t(itemPriority)} />
-                  {!item.isActive ? <Badge label={t("Inactive")} /> : null}
-                </View>
-                <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                  {item.question}
-                </Text>
-                {item.expectedAnswerHint ? (
-                  <Body muted>{item.expectedAnswerHint}</Body>
-                ) : null}
-                {targetTables.length || targetMeasures.length ? (
-                  <Text className="font-mono text-[12px] leading-[18px] text-muted-foreground">
-                    {[...targetTables, ...targetMeasures].join(" · ")}
-                  </Text>
-                ) : null}
-                {tags.length ? (
-                  <View className="flex-row flex-wrap gap-stack">
-                    {tags.map((tag) => (
-                      <Badge key={tag} label={tag} />
-                    ))}
-                  </View>
-                ) : null}
-                {item.lastAiAnswer ? (
-                  <View className="gap-inline rounded-control bg-muted p-[12px]">
-                    <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
-                      {t("Last AI answer")}
-                      {item.lastAiProvider ? ` · ${item.lastAiProvider}` : ""}
-                      {item.lastAiEvaluatedAt
-                        ? ` · ${formatDate(item.lastAiEvaluatedAt, i18n.language)}`
-                        : ""}
-                    </Text>
-                    <Text
-                      selectable
-                      className="font-body text-[14px] leading-[20px] text-foreground"
-                    >
-                      {item.lastAiAnswer}
-                    </Text>
-                  </View>
-                ) : null}
-                <View className="flex-row flex-wrap gap-stack">
-                  <Btn
-                    small
-                    variant="secondary"
-                    label={t("Evaluate")}
-                    icon={icons.play}
-                    loading={
-                      evaluate.isPending && evaluate.variables?.id === item.id
-                    }
-                    disabled={evaluate.isPending}
-                    onPress={() => evaluate.mutate(item)}
-                  />
-                  {canEdit ? (
-                    <Btn
-                      small
-                      variant="secondary"
-                      label={t("Edit")}
-                      icon={icons.edit}
-                      onPress={() => startEdit(item)}
-                    />
-                  ) : null}
-                  {canEdit ? (
-                    <Btn
-                      small
-                      variant="ghost"
-                      label={t("Delete")}
-                      icon={icons.trash}
-                      loading={
-                        remove.isPending && remove.variables?.id === item.id
-                      }
-                      onPress={() => void askRemove(item)}
-                    />
-                  ) : null}
-                </View>
-              </Card>
-            );
-          },
-          empty: questions.isLoading ? (
-            <SkeletonRows />
-          ) : questions.error ? undefined : totalCount > 0 &&
-            filtered.length === 0 ? (
-            <EmptyState
-              icon={icons.star}
-              title={t("No matching questions")}
-              hint={t(
-                'No golden questions matched "{{query}}". Try another search term.',
-                { query: search.trim() },
-              )}
-              action={
-                <Btn
-                  variant="secondary"
-                  label={t("Clear search")}
-                  onPress={() => {
-                    setSearch("");
-                    setPage(1);
-                  }}
-                />
+        list={
+          isWide
+            ? undefined
+            : {
+                data: visible,
+                keyExtractor: (item) => item.id,
+                renderItem: renderQuestionCard,
+                empty: emptyContent,
+                footer: paginationFooter,
               }
-            />
-          ) : (
-            <EmptyState
-              icon={icons.star}
-              title={t("No golden questions")}
-              hint={t(
-                "Add the questions your business asks most, then evaluate the AI against them.",
-              )}
-              action={
-                canEdit ? (
-                  <Btn
-                    label={t("New question")}
-                    icon={icons.plus}
-                    onPress={startCreate}
-                  />
-                ) : undefined
-              }
-            />
-          ),
-          footer:
-            filtered.length > 0 ? (
-              <View className="gap-item">
-                <Chips
-                  label={t("Per page:")}
-                  options={PAGE_SIZES.map((value) => ({ value, label: value }))}
-                  value={pageSize}
-                  onChange={(value) => {
-                    setPageSize(value as (typeof PAGE_SIZES)[number]);
-                    setPage(1);
-                  }}
-                />
-                {pages > 1 ? (
-                  <View className="flex-row items-center justify-between gap-item">
-                    <Btn
-                      small
-                      variant="secondary"
-                      label={t("Previous")}
-                      disabled={safePage <= 1}
-                      onPress={() => setPage((p) => Math.max(1, p - 1))}
-                    />
-                    <Body muted>
-                      {t("Page")} {safePage} / {pages}
-                    </Body>
-                    <Btn
-                      small
-                      variant="secondary"
-                      label={t("Next")}
-                      disabled={safePage >= pages}
-                      onPress={() => setPage((p) => Math.min(pages, p + 1))}
-                    />
-                  </View>
-                ) : null}
-              </View>
-            ) : undefined,
-        }}
+        }
       >
         {questions.error ? (
           <ErrorBox
@@ -502,6 +519,26 @@ export default function GoldenQuestionsScreen() {
           returnKeyType="search"
           autoCorrect={false}
         />
+
+        {isWide ? (
+          visible.length === 0 ? (
+            emptyContent
+          ) : (
+            <View className="gap-item">
+              <View className="flex-row flex-wrap gap-item">
+                {visible.map((item) => (
+                  <View
+                    key={item.id}
+                    className="min-w-[340px] flex-1 basis-[48%]"
+                  >
+                    {renderQuestionCard(item)}
+                  </View>
+                ))}
+              </View>
+              {paginationFooter}
+            </View>
+          )
+        ) : null}
       </Screen>
 
       <Sheet
@@ -509,23 +546,48 @@ export default function GoldenQuestionsScreen() {
         title={editing ? t("Edit question") : t("New question")}
         onClose={() => setOpen(false)}
         footer={
-          <Btn
-            label={editing ? t("Save") : t("Create")}
-            loading={save.isPending}
-            disabled={!v.question.trim()}
-            onPress={() => save.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={editing ? t("Save") : t("Create")}
+              loading={save.isPending}
+              disabled={!v.question.trim()}
+              onPress={() => save.mutate()}
+            />
+          </View>
         }
       >
         {save.error ? (
           <Banner tone="error">{errorMessage(save.error)}</Banner>
         ) : null}
-        <Field
-          label={t("Category")}
-          value={v.category}
-          onChangeText={form.set("category")}
-          autoCapitalize="sentences"
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Category")}
+              value={v.category}
+              onChangeText={form.set("category")}
+              autoCapitalize="sentences"
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <SelectField
+              label={t("Semantic model")}
+              options={modelOptions}
+              value={semanticModelId}
+              onChange={setSemanticModelId}
+              placeholder={t("None")}
+            />
+          </View>
+        </View>
         <Field
           label={t("Question")}
           value={v.question}
@@ -540,92 +602,112 @@ export default function GoldenQuestionsScreen() {
           area
           autoCapitalize="sentences"
         />
-        <Field
-          label={t("Target tables")}
-          value={v.targetTables}
-          onChangeText={form.set("targetTables")}
-          mono
-          autoCorrect={false}
-          hint={t("Comma-separated")}
-        />
-        <Field
-          label={t("Target measures")}
-          value={v.targetMeasures}
-          onChangeText={form.set("targetMeasures")}
-          mono
-          autoCorrect={false}
-          hint={t("Comma-separated")}
-        />
-        <Field
-          label={t("Tags")}
-          value={v.tags}
-          onChangeText={form.set("tags")}
-          autoCorrect={false}
-          hint={t("Comma-separated")}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+            <Field
+              label={t("Target tables")}
+              value={v.targetTables}
+              onChangeText={form.set("targetTables")}
+              mono
+              autoCorrect={false}
+              hint={t("Comma-separated")}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+            <Field
+              label={t("Target measures")}
+              value={v.targetMeasures}
+              onChangeText={form.set("targetMeasures")}
+              mono
+              autoCorrect={false}
+              hint={t("Comma-separated")}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+            <Field
+              label={t("Tags")}
+              value={v.tags}
+              onChangeText={form.set("tags")}
+              autoCorrect={false}
+              hint={t("Comma-separated")}
+            />
+          </View>
+        </View>
         <Chips
           label={t("Priority")}
           options={PRIORITIES.map((value) => ({ value, label: t(value) }))}
           value={priority}
           onChange={(next) => setPriority(next as Priority)}
         />
-        <SelectField
-          label={t("Semantic model")}
-          options={modelOptions}
-          value={semanticModelId}
-          onChange={setSemanticModelId}
-          placeholder={t("None")}
-        />
         <Toggle label={t("Active")} value={isActive} onChange={setIsActive} />
       </Sheet>
-
+      {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
       <Sheet
         visible={importOpen}
         title={t("Import CSV")}
         onClose={() => setImportOpen(false)}
         footer={
-          <Btn
-            label={t("Import")}
-            loading={importCsv.isPending}
-            disabled={!csvText.trim()}
-            onPress={() => importCsv.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={t("Import")}
+              loading={importCsv.isPending}
+              disabled={!csvText.trim()}
+              onPress={() => importCsv.mutate()}
+            />
+          </View>
         }
       >
         {importCsv.error ? (
           <Banner tone="error">{errorMessage(importCsv.error)}</Banner>
         ) : null}
-        <Btn
-          variant="secondary"
-          label={t("Choose file")}
-          icon={icons.upload}
-          onPress={() =>
-            void pickTextFile()
-              .then((file) => {
-                if (file) {
-                  setCsvText(file.text);
-                  importCsv.reset();
-                }
-              })
-              .catch(() =>
-                toast.show({ message: t("That file could not be read.") }),
+        <View
+          className={cn(
+            "gap-stack",
+            isTabletOrWide && "flex-row flex-wrap items-center",
+          )}
+        >
+          <Btn
+            variant="secondary"
+            label={t("Choose file")}
+            icon={icons.upload}
+            onPress={() =>
+              void pickTextFile()
+                .then((file) => {
+                  if (file) {
+                    setCsvText(file.text);
+                    importCsv.reset();
+                  }
+                })
+                .catch(() =>
+                  toast.show({ message: t("That file could not be read.") }),
+                )
+            }
+          />
+          <Btn
+            variant="ghost"
+            label={t("Download sample CSV")}
+            icon={icons.share}
+            onPress={() =>
+              void saveAndShare(
+                "golden-questions-sample.csv",
+                SAMPLE_CSV,
+                "text/csv",
+              ).catch(() =>
+                toast.show({ message: t("The file could not be shared.") }),
               )
-          }
-        />
-        <Btn
-          variant="ghost"
-          label={t("Download sample CSV")}
-          icon={icons.share}
-          onPress={() =>
-            void saveAndShare(
-              "golden-questions-sample.csv",
-              SAMPLE_CSV,
-              "text/csv",
-            ).catch(() =>
-              toast.show({ message: t("The file could not be shared.") }),
-            )
-          }
-        />
+            }
+          />
+        </View>
         <Field
           label={t("CSV content")}
           value={csvText}
@@ -659,7 +741,4 @@ export default function GoldenQuestionsScreen() {
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

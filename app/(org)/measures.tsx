@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -26,6 +26,7 @@ import { api, qk, type Measure } from "@/lib/api";
 import { pickTextFile } from "@/lib/files";
 import { errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 const DEFAULT_PAGE_SIZE = 20;
 const PAGE_SIZE_PRESETS = [10, 20, 50, 100] as const;
@@ -67,7 +68,11 @@ export default function MeasuresScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canEdit, canAdmin } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const [modelId, setModelId] = useState("");
   const [search, setSearch] = useState("");
@@ -271,6 +276,68 @@ export default function MeasuresScreen() {
         ]
       : [];
 
+  const renderMeasureCard = (measure: Measure) => (
+    <Card>
+      <MeasureCard
+        measure={measure}
+        orgId={orgId}
+        modelId={modelId}
+        canEdit={canEdit}
+        canApprove={canAdmin}
+        onEdit={(target) => {
+          setEditing(target);
+          setSheetOpen(true);
+        }}
+      />
+    </Card>
+  );
+
+  const emptyContent =
+    models.isLoading || measures.isLoading ? (
+      <SkeletonRows />
+    ) : measures.error || models.error ? undefined : !modelId ? (
+      <EmptyState
+        icon={icons.database}
+        title={t("No semantic models")}
+        hint={t("Add a model, then define and approve its measures.")}
+      />
+    ) : allMeasures.length > 0 && filtered.length === 0 ? (
+      <EmptyState
+        icon={icons.sigma}
+        title={t("No matching measures")}
+        hint={t('No measures matched "{{query}}". Try another search term.', {
+          query: search.trim(),
+        })}
+        action={
+          <Btn
+            variant="secondary"
+            label={t("Clear search")}
+            onPress={() => {
+              setSearch("");
+              setPage(1);
+            }}
+          />
+        }
+      />
+    ) : (
+      <EmptyState
+        icon={icons.sigma}
+        title={t("No measures")}
+        hint={t(
+          "Add DAX or SQL measures with a business definition and synonyms.",
+        )}
+        action={
+          canEdit ? (
+            <Btn
+              label={t("Add measure")}
+              icon={icons.plus}
+              onPress={startCreate}
+            />
+          ) : undefined
+        }
+      />
+    );
+
   return (
     <>
       <Screen<Measure>
@@ -284,71 +351,16 @@ export default function MeasuresScreen() {
           void models.refetch();
           if (modelId) void measures.refetch();
         }}
-        list={{
-          data: paginatedMeasures,
-          keyExtractor: (measure) => measure.id,
-          renderItem: (measure) => (
-            <Card>
-              <MeasureCard
-                measure={measure}
-                orgId={orgId}
-                modelId={modelId}
-                canEdit={canEdit}
-                canApprove={canAdmin}
-                onEdit={(target) => {
-                  setEditing(target);
-                  setSheetOpen(true);
-                }}
-              />
-            </Card>
-          ),
-          empty:
-            models.isLoading || measures.isLoading ? (
-              <SkeletonRows />
-            ) : measures.error || models.error ? undefined : !modelId ? (
-              <EmptyState
-                icon={icons.database}
-                title={t("No semantic models")}
-                hint={t("Add a model, then define and approve its measures.")}
-              />
-            ) : allMeasures.length > 0 && filtered.length === 0 ? (
-              <EmptyState
-                icon={icons.sigma}
-                title={t("No matching measures")}
-                hint={t(
-                  'No measures matched "{{query}}". Try another search term.',
-                  { query: search.trim() },
-                )}
-                action={
-                  <Btn
-                    variant="secondary"
-                    label={t("Clear search")}
-                    onPress={() => {
-                      setSearch("");
-                      setPage(1);
-                    }}
-                  />
-                }
-              />
-            ) : (
-              <EmptyState
-                icon={icons.sigma}
-                title={t("No measures")}
-                hint={t(
-                  "Add DAX or SQL measures with a business definition and synonyms.",
-                )}
-                action={
-                  canEdit ? (
-                    <Btn
-                      label={t("Add measure")}
-                      icon={icons.plus}
-                      onPress={startCreate}
-                    />
-                  ) : undefined
-                }
-              />
-            ),
-        }}
+        list={
+          isWide
+            ? undefined
+            : {
+                data: paginatedMeasures,
+                keyExtractor: (measure) => measure.id,
+                renderItem: renderMeasureCard,
+                empty: emptyContent,
+              }
+        }
       >
         {models.error ? (
           <ErrorBox
@@ -365,25 +377,35 @@ export default function MeasuresScreen() {
             onRetry={() => void measures.refetch()}
           />
         ) : null}
-
-        <SelectField
-          label={t("Semantic model")}
-          options={options}
-          value={modelId}
-          onChange={setModelId}
-          placeholder={t("Select a model")}
-        />
-
-        <Field
-          label={t("Search")}
-          value={search}
-          onChangeText={setSearch}
-          placeholder={t(
-            "Search measures, DAX expressions, definitions, or synonyms...",
+        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
           )}
-          returnKeyType="search"
-          autoCorrect={false}
-        />
+        >
+          <View className={cn(isTabletOrWide && "min-w-[240px] flex-1")}>
+            <SelectField
+              label={t("Semantic model")}
+              options={options}
+              value={modelId}
+              onChange={setModelId}
+              placeholder={t("Select a model")}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[280px] flex-[1.4]")}>
+            <Field
+              label={t("Search")}
+              value={search}
+              onChangeText={setSearch}
+              placeholder={t(
+                "Search measures, DAX expressions, definitions, or synonyms...",
+              )}
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+          </View>
+        </View>
 
         {measures.data ? (
           <Body muted>
@@ -393,58 +415,78 @@ export default function MeasuresScreen() {
 
         {allMeasures.length > 0 ? (
           <Card>
-            <Body muted>
-              {filtered.length === 0
-                ? t("0 of {{total}} {{label}}", {
-                    total: allMeasures.length,
-                    label:
-                      allMeasures.length === 1 ? t("measure") : t("measures"),
-                  })
-                : t(
-                    "Showing {{start}}–{{end}} of {{filtered}} ({{total}} total)",
-                    {
-                      start: rangeStart,
-                      end: rangeEnd,
-                      filtered: filtered.length,
-                      total: allMeasures.length,
-                    },
-                  )}
-            </Body>
-
-            <Field
-              label={t("Measures per page")}
-              value={pageSizeInput}
-              onChangeText={handlePageSizeInputChange}
-              onBlur={handlePageSizeInputBlur}
-              keyboardType="numeric"
-              mono
-            />
-
-            <Chips
-              label={t("Quick page sizes")}
-              options={PAGE_SIZE_PRESETS.map((preset) => ({
-                value: String(preset),
-                label: String(preset),
-              }))}
-              value={String(effectivePageSize)}
-              onChange={(value) => applyPageSize(Number(value))}
-            />
-
-            <Body muted>
-              {t(
-                "Page {{current}} of {{total}} ({{size}} per page · {{count}} {{label}})",
-                {
-                  current: currentPage,
-                  total: totalPages,
-                  size: effectivePageSize,
-                  count: filtered.length,
-                  label:
-                    filtered.length === 1
-                      ? t("matching measure")
-                      : t("matching measures"),
-                },
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide
+                  ? "flex-row flex-wrap items-center justify-between"
+                  : "flex-col",
               )}
-            </Body>
+            >
+              <Body muted>
+                {filtered.length === 0
+                  ? t("0 of {{total}} {{label}}", {
+                      total: allMeasures.length,
+                      label:
+                        allMeasures.length === 1 ? t("measure") : t("measures"),
+                    })
+                  : t(
+                      "Showing {{start}}–{{end}} of {{filtered}} ({{total}} total)",
+                      {
+                        start: rangeStart,
+                        end: rangeEnd,
+                        filtered: filtered.length,
+                        total: allMeasures.length,
+                      },
+                    )}
+              </Body>
+              <Body muted>
+                {t(
+                  "Page {{current}} of {{total}} ({{size}} per page · {{count}} {{label}})",
+                  {
+                    current: currentPage,
+                    total: totalPages,
+                    size: effectivePageSize,
+                    count: filtered.length,
+                    label:
+                      filtered.length === 1
+                        ? t("matching measure")
+                        : t("matching measures"),
+                  },
+                )}
+              </Body>
+            </View>
+
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide
+                  ? "flex-row flex-wrap items-end justify-between"
+                  : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "w-[180px]")}>
+                <Field
+                  label={t("Measures per page")}
+                  value={pageSizeInput}
+                  onChangeText={handlePageSizeInputChange}
+                  onBlur={handlePageSizeInputBlur}
+                  keyboardType="numeric"
+                  mono
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "flex-1")}>
+                <Chips
+                  label={t("Quick page sizes")}
+                  options={PAGE_SIZE_PRESETS.map((preset) => ({
+                    value: String(preset),
+                    label: String(preset),
+                  }))}
+                  value={String(effectivePageSize)}
+                  onChange={(value) => applyPageSize(Number(value))}
+                />
+              </View>
+            </View>
 
             {totalPages > 1 ? (
               <View className="flex-row flex-wrap items-center gap-stack">
@@ -498,6 +540,23 @@ export default function MeasuresScreen() {
             ) : null}
           </Card>
         ) : null}
+
+        {isWide ? (
+          paginatedMeasures.length === 0 ? (
+            emptyContent
+          ) : (
+            <View className="flex-row flex-wrap gap-item">
+              {paginatedMeasures.map((measure) => (
+                <View
+                  key={measure.id}
+                  className="min-w-[340px] flex-1 basis-[48%]"
+                >
+                  {renderMeasureCard(measure)}
+                </View>
+              ))}
+            </View>
+          )
+        ) : null}
       </Screen>
 
       <MeasureSheet
@@ -513,23 +572,46 @@ export default function MeasuresScreen() {
         title={t("Import TMDL")}
         onClose={() => setImportOpen(false)}
         footer={
-          <Btn
-            label={t("Import")}
-            loading={importTmdl.isPending}
-            disabled={!tmdlContent.trim()}
-            onPress={() => importTmdl.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={t("Import")}
+              loading={importTmdl.isPending}
+              disabled={!tmdlContent.trim()}
+              onPress={() => importTmdl.mutate()}
+            />
+          </View>
         }
       >
         {importTmdl.error ? (
           <Banner tone="error">{errorMessage(importTmdl.error)}</Banner>
         ) : null}
-        <Btn
-          variant="secondary"
-          label={t("Choose file")}
-          icon={icons.upload}
-          onPress={() => void chooseFile()}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-end" : "flex-col",
+          )}
+        >
+          <Btn
+            variant="secondary"
+            label={t("Choose file")}
+            icon={icons.upload}
+            onPress={() => void chooseFile()}
+          />
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Target table")}
+              value={targetTable}
+              onChangeText={setTargetTable}
+              mono
+              autoCorrect={false}
+            />
+          </View>
+        </View>
         <Field
           label={t("TMDL content")}
           value={tmdlContent}
@@ -541,13 +623,6 @@ export default function MeasuresScreen() {
           mono
           autoCorrect={false}
         />
-        <Field
-          label={t("Target table")}
-          value={targetTable}
-          onChangeText={setTargetTable}
-          mono
-          autoCorrect={false}
-        />
         <Toggle
           label={t("Overwrite existing measures")}
           value={overwriteExisting}
@@ -556,7 +631,4 @@ export default function MeasuresScreen() {
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

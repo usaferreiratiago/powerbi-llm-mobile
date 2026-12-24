@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
@@ -26,6 +26,7 @@ import {
 import { api, qk, type Measure, type MeasureInput } from "@/lib/api";
 import { asList, enc, errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 type TabMode = "measures" | "llm";
 
@@ -113,7 +114,11 @@ export default function ModelDetailScreen({
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canAdmin: orgCanAdmin, role } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const translateModelStatus = (status?: string | null): string => {
     if (!status) return "";
@@ -374,6 +379,128 @@ export default function ModelDetailScreen({
       .trim()
       .toUpperCase() === "APPROVED";
 
+  const renderMeasureCard = (item: Measure) => {
+    const syns = normalizeSynonyms(item.synonyms);
+    return (
+      <Card>
+        <View className="flex-row items-start gap-item">
+          <View className="min-w-0 flex-1">
+            <Text
+              numberOfLines={1}
+              className="font-body-semibold text-[16px] leading-[22px] text-foreground"
+            >
+              {item.name}
+            </Text>
+            {item.description ? (
+              <Text
+                numberOfLines={2}
+                className="mt-0.5 text-[13px] text-muted-foreground"
+              >
+                {item.description}
+              </Text>
+            ) : null}
+          </View>
+          <StatusBadge
+            status={item.approved ? "APPROVED" : "PENDING"}
+            label={
+              item.approved
+                ? translateModelStatus("APPROVED")
+                : translateModelStatus("PENDING")
+            }
+          />
+        </View>
+
+        <ScrollView horizontal className="rounded-md bg-muted p-3">
+          <Text className="font-mono text-[12px] leading-[18px] text-foreground">
+            {item.expression}
+          </Text>
+        </ScrollView>
+
+        <KeyValue
+          label={t("Business definition")}
+          value={item.businessDefinition || "—"}
+        />
+        <KeyValue
+          label={t("Synonyms")}
+          value={syns.length ? syns.join(", ") : "—"}
+        />
+
+        <View className="flex-row flex-wrap gap-stack">
+          {canAdmin ? (
+            <Btn
+              small
+              variant="secondary"
+              label={item.approved ? t("Revoke") : t("Approve")}
+              icon={icons.key}
+              loading={approval.isPending && approval.variables?.id === item.id}
+              onPress={() =>
+                approval.mutate({ id: item.id, on: !item.approved })
+              }
+            />
+          ) : null}
+          {canEdit ? (
+            <Btn
+              small
+              variant="secondary"
+              label={t("Edit")}
+              icon={icons.edit}
+              onPress={() => startEdit(item)}
+            />
+          ) : null}
+          {canAdmin ? (
+            <Btn
+              small
+              variant="ghost"
+              label={t("Delete")}
+              icon={icons.trash}
+              loading={
+                deleteMeasure.isPending && deleteMeasure.variables === item.id
+              }
+              onPress={() => void askDeleteMeasure(item)}
+            />
+          ) : null}
+        </View>
+      </Card>
+    );
+  };
+
+  const emptyMeasuresContent = measuresQuery.isLoading ? (
+    <SkeletonRows />
+  ) : measuresQuery.error ? undefined : list.length > 0 &&
+    filteredList.length === 0 ? (
+    <EmptyState
+      icon={icons.key}
+      title={t("No matching measures")}
+      hint={t('No measures matched "{{query}}". Try another search term.', {
+        query: measureSearch.trim(),
+      })}
+      action={
+        <Btn
+          variant="secondary"
+          label={t("Clear search")}
+          onPress={() => setMeasureSearch("")}
+        />
+      }
+    />
+  ) : (
+    <EmptyState
+      icon={icons.key}
+      title={t("No measures")}
+      hint={t(
+        "Add DAX or SQL measures with a business definition and synonyms.",
+      )}
+      action={
+        canEdit ? (
+          <Btn
+            label={t("Add measure")}
+            icon={icons.plus}
+            onPress={startCreate}
+          />
+        ) : undefined
+      }
+    />
+  );
+
   return (
     <>
       <Screen<Measure>
@@ -404,129 +531,16 @@ export default function ModelDetailScreen({
           void measuresQuery.refetch();
           if (tab === "llm") void llmQuery.refetch();
         }}
-        list={{
-          data: tab === "measures" ? paginatedMeasures : [],
-          keyExtractor: (item) => item.id,
-          renderItem: (item) => {
-            const syns = normalizeSynonyms(item.synonyms);
-            return (
-              <Card>
-                <View className="flex-row items-start gap-item">
-                  <View className="flex-1">
-                    <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                      {item.name}
-                    </Text>
-                    {item.description ? (
-                      <Text className="mt-0.5 text-[13px] text-muted-foreground">
-                        {item.description}
-                      </Text>
-                    ) : null}
-                  </View>
-                  <StatusBadge
-                    status={item.approved ? "APPROVED" : "PENDING"}
-                    label={
-                      item.approved
-                        ? translateModelStatus("APPROVED")
-                        : translateModelStatus("PENDING")
-                    }
-                  />
-                </View>
-
-                <View className="rounded-md bg-muted p-3">
-                  <Text className="font-mono text-[12px] leading-[18px] text-foreground">
-                    {item.expression}
-                  </Text>
-                </View>
-
-                <KeyValue
-                  label={t("Business definition")}
-                  value={item.businessDefinition || "—"}
-                />
-                <KeyValue
-                  label={t("Synonyms")}
-                  value={syns.length ? syns.join(", ") : "—"}
-                />
-
-                <View className="flex-row flex-wrap gap-stack">
-                  {canAdmin ? (
-                    <Btn
-                      small
-                      variant="secondary"
-                      label={item.approved ? t("Revoke") : t("Approve")}
-                      icon={icons.key}
-                      loading={
-                        approval.isPending && approval.variables?.id === item.id
-                      }
-                      onPress={() =>
-                        approval.mutate({ id: item.id, on: !item.approved })
-                      }
-                    />
-                  ) : null}
-                  {canEdit ? (
-                    <Btn
-                      small
-                      variant="secondary"
-                      label={t("Edit")}
-                      icon={icons.edit}
-                      onPress={() => startEdit(item)}
-                    />
-                  ) : null}
-                  {canAdmin ? (
-                    <Btn
-                      small
-                      variant="ghost"
-                      label={t("Delete")}
-                      icon={icons.trash}
-                      loading={
-                        deleteMeasure.isPending &&
-                        deleteMeasure.variables === item.id
-                      }
-                      onPress={() => void askDeleteMeasure(item)}
-                    />
-                  ) : null}
-                </View>
-              </Card>
-            );
-          },
-          empty:
-            tab === "llm" ? undefined : measuresQuery.isLoading ? (
-              <SkeletonRows />
-            ) : measuresQuery.error ? undefined : list.length > 0 &&
-              filteredList.length === 0 ? (
-              <EmptyState
-                icon={icons.key}
-                title={t("No matching measures")}
-                hint={t(
-                  'No measures matched "{{query}}". Try another search term.',
-                  { query: measureSearch.trim() },
-                )}
-                action={
-                  <Btn
-                    variant="secondary"
-                    label={t("Clear search")}
-                    onPress={() => setMeasureSearch("")}
-                  />
-                }
-              />
-            ) : (
-              <EmptyState
-                icon={icons.key}
-                title={t("No measures")}
-                hint={t(
-                  "Add DAX or SQL measures with a business definition and synonyms.",
-                )}
-                action={
-                  canEdit ? (
-                    <Btn
-                      label={t("Add measure")}
-                      icon={icons.plus}
-                      onPress={startCreate}
-                    />
-                  ) : undefined
-                }
-              />
-            ),
-        }}
+        list={
+          isWide || tab !== "measures"
+            ? undefined
+            : {
+                data: paginatedMeasures,
+                keyExtractor: (item) => item.id,
+                renderItem: renderMeasureCard,
+                empty: emptyMeasuresContent,
+              }
+        }
       >
         {modelQuery.error ? (
           <ErrorBox
@@ -538,7 +552,14 @@ export default function ModelDetailScreen({
 
         {model ? (
           <Card>
-            <View className="flex-row items-center justify-between gap-item">
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide
+                  ? "flex-row flex-wrap items-center justify-between"
+                  : "flex-col",
+              )}
+            >
               <View className="flex-row items-center gap-2">
                 <StatusBadge
                   status={model.status}
@@ -574,30 +595,40 @@ export default function ModelDetailScreen({
           </Card>
         ) : null}
 
-        <Chips
-          label={t("Section")}
-          options={[
-            {
-              value: "measures" as TabMode,
-              label: `${t("Measures")} (${approvedCount}/${list.length})`,
-            },
-            {
-              value: "llm" as TabMode,
-              label: t("LLM context"),
-            },
-          ]}
-          value={tab}
-          onChange={(next) => setTab(next as TabMode)}
-        />
-
-        {tab === "measures" ? (
-          <>
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide
+              ? "flex-row flex-wrap items-center justify-between"
+              : "flex-col",
+          )}
+        >
+          <Chips
+            label={t("Section")}
+            options={[
+              {
+                value: "measures" as TabMode,
+                label: `${t("Measures")} (${approvedCount}/${list.length})`,
+              },
+              {
+                value: "llm" as TabMode,
+                label: t("LLM context"),
+              },
+            ]}
+            value={tab}
+            onChange={(next) => setTab(next as TabMode)}
+          />
+          {tab === "measures" ? (
             <Body muted>
               {t(
                 "Editing a measure revokes its approval. Only approved measures reach the LLM.",
               )}
             </Body>
+          ) : null}
+        </View>
 
+        {tab === "measures" ? (
+          <>
             {measuresQuery.error ? (
               <ErrorBox
                 message={errorMessage(measuresQuery.error)}
@@ -608,45 +639,67 @@ export default function ModelDetailScreen({
 
             {list.length > 0 ? (
               <Card>
-                <Field
-                  label={t("Search measures")}
-                  value={measureSearch}
-                  onChangeText={setMeasureSearch}
-                  autoCorrect={false}
-                  placeholder={t(
-                    "Search by name, DAX/SQL expression, definition, description, or synonym...",
+                <View
+                  className={cn(
+                    "gap-item",
+                    isTabletOrWide
+                      ? "flex-row flex-wrap items-end"
+                      : "flex-col",
                   )}
-                />
-                {measureSearch ? (
-                  <Btn
-                    small
-                    variant="ghost"
-                    label={t("Clear search")}
-                    onPress={() => setMeasureSearch("")}
+                >
+                  <View
+                    className={cn(isTabletOrWide && "min-w-[260px] flex-1")}
+                  >
+                    <Field
+                      label={t("Search measures")}
+                      value={measureSearch}
+                      onChangeText={setMeasureSearch}
+                      autoCorrect={false}
+                      placeholder={t(
+                        "Search by name, DAX/SQL expression, definition, description, or synonym...",
+                      )}
+                    />
+                  </View>
+                  {measureSearch ? (
+                    <Btn
+                      small
+                      variant="ghost"
+                      label={t("Clear search")}
+                      onPress={() => setMeasureSearch("")}
+                    />
+                  ) : null}
+                </View>
+
+                <View
+                  className={cn(
+                    "gap-item",
+                    isTabletOrWide
+                      ? "flex-row flex-wrap items-center justify-between"
+                      : "flex-col",
+                  )}
+                >
+                  <Body muted>
+                    {t("Showing")} {rangeStart}–{rangeEnd} {t("of")}{" "}
+                    {filteredList.length}{" "}
+                    {filteredList.length === 1 ? t("measure") : t("measures")}
+                    {normalizedMeasureSearch
+                      ? ` (${t("filtered from")} ${list.length})`
+                      : ""}
+                  </Body>
+                  <Chips
+                    label={t("Per page:")}
+                    options={PAGE_SIZE_PRESETS.map((preset) => ({
+                      value: String(preset),
+                      label: String(preset),
+                    }))}
+                    value={String(pageSize)}
+                    onChange={(value) => {
+                      setPageSize(Number(value));
+                      setPage(1);
+                    }}
                   />
-                ) : null}
+                </View>
 
-                <Body muted>
-                  {t("Showing")} {rangeStart}–{rangeEnd} {t("of")}{" "}
-                  {filteredList.length}{" "}
-                  {filteredList.length === 1 ? t("measure") : t("measures")}
-                  {normalizedMeasureSearch
-                    ? ` (${t("filtered from")} ${list.length})`
-                    : ""}
-                </Body>
-
-                <Chips
-                  label={t("Per page:")}
-                  options={PAGE_SIZE_PRESETS.map((preset) => ({
-                    value: String(preset),
-                    label: String(preset),
-                  }))}
-                  value={String(pageSize)}
-                  onChange={(value) => {
-                    setPageSize(Number(value));
-                    setPage(1);
-                  }}
-                />
                 {totalPages > 1 ? (
                   <View className="flex-row items-center justify-between gap-stack">
                     <Btn
@@ -672,6 +725,23 @@ export default function ModelDetailScreen({
                 ) : null}
               </Card>
             ) : null}
+            {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+            {isWide ? (
+              paginatedMeasures.length === 0 ? (
+                emptyMeasuresContent
+              ) : (
+                <View className="flex-row flex-wrap gap-item">
+                  {paginatedMeasures.map((item) => (
+                    <View
+                      key={item.id}
+                      className="min-w-[340px] flex-1 basis-[48%]"
+                    >
+                      {renderMeasureCard(item)}
+                    </View>
+                  ))}
+                </View>
+              )
+            ) : null}
           </>
         ) : (
           <>
@@ -685,23 +755,36 @@ export default function ModelDetailScreen({
               <SkeletonRows />
             ) : llmQuery.data && filteredLlmPayload ? (
               <Card>
-                <Field
-                  label={t("Search LLM context")}
-                  value={llmSearch}
-                  onChangeText={setLlmSearch}
-                  autoCorrect={false}
-                  placeholder={t(
-                    "Search measures, expressions, glossary terms, definitions, or synonyms...",
+                <View
+                  className={cn(
+                    "gap-item",
+                    isTabletOrWide
+                      ? "flex-row flex-wrap items-end"
+                      : "flex-col",
                   )}
-                />
-                {llmSearch ? (
-                  <Btn
-                    small
-                    variant="ghost"
-                    label={t("Clear search")}
-                    onPress={() => setLlmSearch("")}
-                  />
-                ) : null}
+                >
+                  <View
+                    className={cn(isTabletOrWide && "min-w-[260px] flex-1")}
+                  >
+                    <Field
+                      label={t("Search LLM context")}
+                      value={llmSearch}
+                      onChangeText={setLlmSearch}
+                      autoCorrect={false}
+                      placeholder={t(
+                        "Search measures, expressions, glossary terms, definitions, or synonyms...",
+                      )}
+                    />
+                  </View>
+                  {llmSearch ? (
+                    <Btn
+                      small
+                      variant="ghost"
+                      label={t("Clear search")}
+                      onPress={() => setLlmSearch("")}
+                    />
+                  ) : null}
+                </View>
 
                 <Body muted>
                   {filteredLlmPayload.measures.length}
@@ -742,12 +825,19 @@ export default function ModelDetailScreen({
         title={editing ? t("Edit measure") : t("Add measure")}
         onClose={() => setOpen(false)}
         footer={
-          <Btn
-            label={t("Save")}
-            loading={saveMeasure.isPending}
-            disabled={!v.name.trim() || !v.expression.trim()}
-            onPress={() => saveMeasure.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={t("Save")}
+              loading={saveMeasure.isPending}
+              disabled={!v.name.trim() || !v.expression.trim()}
+              onPress={() => saveMeasure.mutate()}
+            />
+          </View>
         }
       >
         {saveMeasure.error ? (
@@ -762,12 +852,31 @@ export default function ModelDetailScreen({
           </Banner>
         ) : null}
 
-        <Field
-          label={t("Name")}
-          value={v.name}
-          onChangeText={form.set("name")}
-          maxLength={200}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Name")}
+              value={v.name}
+              onChangeText={form.set("name")}
+              maxLength={200}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Synonyms")}
+              value={v.synonyms}
+              onChangeText={form.set("synonyms")}
+              autoCorrect={false}
+              placeholder={t("revenue, sales, turnover")}
+              hint={t("Comma-separated")}
+            />
+          </View>
+        </View>
 
         <Field
           label={t("Expression (DAX / SQL)")}
@@ -779,33 +888,31 @@ export default function ModelDetailScreen({
           placeholder={t("SUM ( Sales[Amount] )")}
         />
 
-        <Field
-          label={t("Description")}
-          value={v.description}
-          onChangeText={form.set("description")}
-          maxLength={2000}
-        />
-
-        <Field
-          label={t("Business definition")}
-          value={v.businessDefinition}
-          onChangeText={form.set("businessDefinition")}
-          multiline
-          maxLength={2000}
-        />
-
-        <Field
-          label={t("Synonyms")}
-          value={v.synonyms}
-          onChangeText={form.set("synonyms")}
-          autoCorrect={false}
-          placeholder={t("revenue, sales, turnover")}
-          hint={t("Comma-separated")}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Description")}
+              value={v.description}
+              onChangeText={form.set("description")}
+              maxLength={2000}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Business definition")}
+              value={v.businessDefinition}
+              onChangeText={form.set("businessDefinition")}
+              multiline
+              maxLength={2000}
+            />
+          </View>
+        </View>
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

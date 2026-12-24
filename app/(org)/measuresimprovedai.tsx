@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -27,6 +27,7 @@ import { qk } from "@/lib/api";
 import { saveAndShare } from "@/lib/files";
 import { asList, enc, errorMessage, http } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 type ApprovalFilter = "all" | "approved" | "unapproved";
 
@@ -201,7 +202,11 @@ export default function MeasuresImprovedAiScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canAdmin } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const [selectedModelId, setSelectedModelId] = useState("");
   const [overwriteExisting, setOverwriteExisting] = useState(true);
@@ -591,6 +596,122 @@ export default function MeasuresImprovedAiScreen() {
 
   const endpointNotFound = isNotFoundError(improvedQuery.error);
 
+  const renderRecordCard = (item: MeasuresImprovedAiRecord) => (
+    <Card>
+      <View className="flex-row items-start justify-between gap-item">
+        <View className="min-w-0 flex-1">
+          <Text
+            numberOfLines={1}
+            className="font-body-semibold text-[16px] leading-[22px] text-foreground"
+          >
+            {item.name}
+          </Text>
+          <Text className="font-mono text-[12px] text-emerald-700">
+            +{item.improvementPercentage ?? 0}%
+          </Text>
+        </View>
+        <StatusBadge
+          status={item.approved ? "APPROVED" : "UNAPPROVED"}
+          label={item.approved ? t("Approved") : t("Unapproved")}
+        />
+      </View>
+
+      <ScrollView horizontal className="rounded-md bg-muted p-2.5">
+        <Text className="font-mono text-[12px] leading-[18px] text-foreground">
+          {item.expression}
+        </Text>
+      </ScrollView>
+
+      {item.businessDefinition ? <Body>{item.businessDefinition}</Body> : null}
+
+      {item.description && item.description !== item.businessDefinition ? (
+        <Body muted>{item.description}</Body>
+      ) : null}
+
+      {item.synonyms.length > 0 ? (
+        <KeyValue label={t("Synonyms")} value={item.synonyms.join(", ")} />
+      ) : null}
+
+      <View className="flex-row flex-wrap gap-stack">
+        {item.improvementComparison ? (
+          <Btn
+            small
+            variant="secondary"
+            label={t("Diff")}
+            onPress={() => setInspectingDiff(item)}
+          />
+        ) : null}
+        {canAdmin ? (
+          <Btn
+            small
+            variant="secondary"
+            label={item.approved ? t("Revoke") : t("Approve")}
+            loading={
+              toggleApproval.isPending &&
+              toggleApproval.variables?.id === item.id
+            }
+            onPress={() => toggleApproval.mutate(item)}
+          />
+        ) : null}
+        <Btn
+          small
+          variant="ghost"
+          label={t("Edit")}
+          icon={icons.edit}
+          onPress={() => openEdit(item)}
+        />
+        {canAdmin ? (
+          <Btn
+            small
+            variant="ghost"
+            label={t("Delete")}
+            icon={icons.trash}
+            loading={
+              removeRecord.isPending && removeRecord.variables?.id === item.id
+            }
+            onPress={() => void askDelete(item)}
+          />
+        ) : null}
+      </View>
+    </Card>
+  );
+
+  const emptyContent =
+    improvedQuery.isLoading ? undefined : endpointNotFound ? (
+      <EmptyState
+        icon={icons.key}
+        title={t("MeasuresImprovedAi endpoint returned 404")}
+        hint={t(
+          "Verify that /api/v1/measures-improved-ai is registered and reachable on the backend.",
+        )}
+        action={
+          <Btn
+            label={t("Retry")}
+            onPress={() => void improvedQuery.refetch()}
+          />
+        }
+      />
+    ) : (
+      <EmptyState
+        icon={icons.key}
+        title={
+          records.length === 0
+            ? t("No AI-improved measures yet")
+            : t("No measures match your current filter.")
+        }
+        hint={t(
+          "Run AI optimization to iterate through Measure expressions one by one, analyze a single DAX formula, or create a measure manually.",
+        )}
+        action={
+          <Btn
+            label={t("+ New measure")}
+            icon={icons.plus}
+            onPress={openCreate}
+          />
+        }
+      />
+    );
+
   return (
     <>
       <Screen<MeasuresImprovedAiRecord>
@@ -623,127 +744,16 @@ export default function MeasuresImprovedAiScreen() {
           void modelsQuery.refetch();
           void measuresQuery.refetch();
         }}
-        list={{
-          data: filtered,
-          keyExtractor: (item) => item.id,
-          renderItem: (item) => (
-            <Card>
-              <View className="flex-row items-start justify-between gap-item">
-                <View className="flex-1">
-                  <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                    {item.name}
-                  </Text>
-                  <Text className="font-mono text-[12px] text-emerald-700">
-                    +{item.improvementPercentage ?? 0}%
-                  </Text>
-                </View>
-                <StatusBadge
-                  status={item.approved ? "APPROVED" : "UNAPPROVED"}
-                  label={item.approved ? t("Approved") : t("Unapproved")}
-                />
-              </View>
-
-              <ScrollView horizontal className="rounded-md bg-muted p-2.5">
-                <Text className="font-mono text-[12px] leading-[18px] text-foreground">
-                  {item.expression}
-                </Text>
-              </ScrollView>
-
-              {item.businessDefinition ? (
-                <Body>{item.businessDefinition}</Body>
-              ) : null}
-
-              {item.description &&
-              item.description !== item.businessDefinition ? (
-                <Body muted>{item.description}</Body>
-              ) : null}
-
-              {item.synonyms.length > 0 ? (
-                <KeyValue
-                  label={t("Synonyms")}
-                  value={item.synonyms.join(", ")}
-                />
-              ) : null}
-
-              <View className="flex-row flex-wrap gap-stack">
-                {item.improvementComparison ? (
-                  <Btn
-                    small
-                    variant="secondary"
-                    label={t("Diff")}
-                    onPress={() => setInspectingDiff(item)}
-                  />
-                ) : null}
-                {canAdmin ? (
-                  <Btn
-                    small
-                    variant="secondary"
-                    label={item.approved ? t("Revoke") : t("Approve")}
-                    loading={
-                      toggleApproval.isPending &&
-                      toggleApproval.variables?.id === item.id
-                    }
-                    onPress={() => toggleApproval.mutate(item)}
-                  />
-                ) : null}
-                <Btn
-                  small
-                  variant="ghost"
-                  label={t("Edit")}
-                  icon={icons.edit}
-                  onPress={() => openEdit(item)}
-                />
-                {canAdmin ? (
-                  <Btn
-                    small
-                    variant="ghost"
-                    label={t("Delete")}
-                    icon={icons.trash}
-                    loading={
-                      removeRecord.isPending &&
-                      removeRecord.variables?.id === item.id
-                    }
-                    onPress={() => void askDelete(item)}
-                  />
-                ) : null}
-              </View>
-            </Card>
-          ),
-          empty: improvedQuery.isLoading ? undefined : endpointNotFound ? (
-            <EmptyState
-              icon={icons.key}
-              title={t("MeasuresImprovedAi endpoint returned 404")}
-              hint={t(
-                "Verify that /api/v1/measures-improved-ai is registered and reachable on the backend.",
-              )}
-              action={
-                <Btn
-                  label={t("Retry")}
-                  onPress={() => void improvedQuery.refetch()}
-                />
+        list={
+          isWide
+            ? undefined
+            : {
+                data: filtered,
+                keyExtractor: (item) => item.id,
+                renderItem: renderRecordCard,
+                empty: emptyContent,
               }
-            />
-          ) : (
-            <EmptyState
-              icon={icons.key}
-              title={
-                records.length === 0
-                  ? t("No AI-improved measures yet")
-                  : t("No measures match your current filter.")
-              }
-              hint={t(
-                "Run AI optimization to iterate through Measure expressions one by one, analyze a single DAX formula, or create a measure manually.",
-              )}
-              action={
-                <Btn
-                  label={t("+ New measure")}
-                  icon={icons.plus}
-                  onPress={openCreate}
-                />
-              }
-            />
-          ),
-        }}
+        }
       >
         {improvedQuery.error && !endpointNotFound ? (
           <ErrorBox
@@ -758,98 +768,132 @@ export default function MeasuresImprovedAiScreen() {
           />
         ) : null}
 
-        <Card>
-          {models.length > 0 ? (
-            <Chips
-              label={t("Semantic Model")}
-              options={[
-                { value: "", label: t("All semantic models") },
-                ...models.map((m) => ({
-                  value: m.id,
-                  label: m.status ? `${m.name} (${m.status})` : m.name,
-                })),
-              ]}
-              value={selectedModelId}
-              onChange={(val) => {
-                setSelectedModelId(val);
-                setSelectedMeasureIds([]);
-              }}
-            />
-          ) : null}
+        <View
+          className={cn(
+            "w-full gap-item",
+            isWide ? "flex-row items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isWide ? "min-w-0 flex-[1.2]" : "w-full")}>
+            <Card>
+              {models.length > 0 ? (
+                <Chips
+                  label={t("Semantic Model")}
+                  options={[
+                    { value: "", label: t("All semantic models") },
+                    ...models.map((m) => ({
+                      value: m.id,
+                      label: m.status ? `${m.name} (${m.status})` : m.name,
+                    })),
+                  ]}
+                  value={selectedModelId}
+                  onChange={(val) => {
+                    setSelectedModelId(val);
+                    setSelectedMeasureIds([]);
+                  }}
+                />
+              ) : null}
 
-          <Toggle
-            label={t("Overwrite existing improved expressions")}
-            value={overwriteExisting}
-            onChange={setOverwriteExisting}
-          />
+              <Toggle
+                label={t("Overwrite existing improved expressions")}
+                value={overwriteExisting}
+                onChange={setOverwriteExisting}
+              />
 
-          {sourceMeasures.length > 0 ? (
-            <Chips
-              label={t(
-                "Source measures to process one by one (leave unselected to process all):",
-              )}
-              options={sourceMeasures.map((m) => ({
-                value: m.id,
-                label: selectedMeasureIds.includes(m.id)
-                  ? `✓ ${m.name}`
-                  : m.name,
-              }))}
-              value={selectedMeasureIds[0] ?? ""}
-              onChange={toggleSourceMeasure}
-            />
-          ) : null}
+              {sourceMeasures.length > 0 ? (
+                <Chips
+                  label={t(
+                    "Source measures to process one by one (leave unselected to process all):",
+                  )}
+                  options={sourceMeasures.map((m) => ({
+                    value: m.id,
+                    label: selectedMeasureIds.includes(m.id)
+                      ? `✓ ${m.name}`
+                      : m.name,
+                  }))}
+                  value={selectedMeasureIds[0] ?? ""}
+                  onChange={toggleSourceMeasure}
+                />
+              ) : null}
 
-          <View className="flex-row flex-wrap gap-stack">
-            <Btn
-              small
-              variant="secondary"
-              label={t("Analyze DAX")}
-              onPress={() => {
-                analyzeDax.reset();
-                setAnalysisResult(null);
-                setAnalyzerOpen(true);
-              }}
-            />
-            <Btn
-              small
-              variant="secondary"
-              label={t("Optimize with AI")}
-              loading={optimizeBatch.isPending}
-              onPress={() => optimizeBatch.mutate()}
-            />
-            <Btn
-              small
-              variant="secondary"
-              label={t("Export {{file}}", { file: "_measure.tmdl" })}
-              loading={exportTmdl.isPending}
-              onPress={() => exportTmdl.mutate()}
-            />
+              <View className="flex-row flex-wrap gap-stack">
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Analyze DAX")}
+                  onPress={() => {
+                    analyzeDax.reset();
+                    setAnalysisResult(null);
+                    setAnalyzerOpen(true);
+                  }}
+                />
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Optimize with AI")}
+                  loading={optimizeBatch.isPending}
+                  onPress={() => optimizeBatch.mutate()}
+                />
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Export {{file}}", { file: "_measure.tmdl" })}
+                  loading={exportTmdl.isPending}
+                  onPress={() => exportTmdl.mutate()}
+                />
+              </View>
+            </Card>
           </View>
-        </Card>
 
-        <Card>
-          <Field
-            label={t("Search improved measures")}
-            value={search}
-            onChangeText={setSearch}
-            autoCorrect={false}
-            placeholder={t(
-              "Search measures, DAX expressions, definitions or synonyms...",
-            )}
-          />
-          <Chips
-            label={t("Approval filter")}
-            options={[
-              { value: "all" as ApprovalFilter, label: t("All") },
-              { value: "approved" as ApprovalFilter, label: t("Approved") },
-              { value: "unapproved" as ApprovalFilter, label: t("Unapproved") },
-            ]}
-            value={approvalFilter}
-            onChange={(next) => setApprovalFilter(next as ApprovalFilter)}
-          />
-        </Card>
+          <View className={cn(isWide ? "min-w-0 flex-1" : "w-full")}>
+            <Card>
+              <Field
+                label={t("Search improved measures")}
+                value={search}
+                onChangeText={setSearch}
+                autoCorrect={false}
+                placeholder={t(
+                  "Search measures, DAX expressions, definitions or synonyms...",
+                )}
+              />
+              <Chips
+                label={t("Approval filter")}
+                options={[
+                  { value: "all" as ApprovalFilter, label: t("All") },
+                  {
+                    value: "approved" as ApprovalFilter,
+                    label: t("Approved"),
+                  },
+                  {
+                    value: "unapproved" as ApprovalFilter,
+                    label: t("Unapproved"),
+                  },
+                ]}
+                value={approvalFilter}
+                onChange={(next) => setApprovalFilter(next as ApprovalFilter)}
+              />
+            </Card>
+          </View>
+        </View>
+
+        {isWide ? (
+          filtered.length === 0 ? (
+            emptyContent
+          ) : (
+            <View className="flex-row flex-wrap gap-item">
+              {filtered.map((item) => (
+                <View
+                  key={item.id}
+                  className="min-w-[340px] flex-1 basis-[48%]"
+                >
+                  {renderRecordCard(item)}
+                </View>
+              ))}
+            </View>
+          )
+        ) : null}
       </Screen>
-
+      {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
       {/* Create / Edit Sheet */}
       <Sheet
         visible={editing !== null}
@@ -860,17 +904,24 @@ export default function MeasuresImprovedAiScreen() {
         }
         onClose={closeEditor}
         footer={
-          <Btn
-            label={editing === "new" ? t("Add measure") : t("Save changes")}
-            loading={saveRecord.isPending}
-            disabled={
-              !ev.name.trim() ||
-              !ev.expression.trim() ||
-              (editing === "new" &&
-                !(ev.semanticModelId.trim() || fallbackModelId))
-            }
-            onPress={() => saveRecord.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={editing === "new" ? t("Add measure") : t("Save changes")}
+              loading={saveRecord.isPending}
+              disabled={
+                !ev.name.trim() ||
+                !ev.expression.trim() ||
+                (editing === "new" &&
+                  !(ev.semanticModelId.trim() || fallbackModelId))
+              }
+              onPress={() => saveRecord.mutate()}
+            />
+          </View>
         }
       >
         {saveRecord.error ? (
@@ -882,33 +933,60 @@ export default function MeasuresImprovedAiScreen() {
           </Banner>
         ) : null}
 
-        <Field
-          label={t("Name")}
-          value={ev.name}
-          onChangeText={editorForm.set("name")}
-          placeholder={t("e.g. Total Net Sales")}
-          maxLength={LIMITS.name}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Name")}
+              value={ev.name}
+              onChangeText={editorForm.set("name")}
+              placeholder={t("e.g. Total Net Sales")}
+              maxLength={LIMITS.name}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+            <Field
+              label={t("Improvement Gain (%)")}
+              value={ev.improvementPercentage}
+              onChangeText={editorForm.set("improvementPercentage")}
+              keyboardType="numeric"
+              mono
+            />
+          </View>
+        </View>
 
         {editing === "new" ? (
-          <>
-            <Field
-              label={t("Semantic Model")}
-              value={ev.semanticModelId}
-              onChangeText={editorForm.set("semanticModelId")}
-              placeholder={t("Semantic model UUID")}
-              mono
-              autoCorrect={false}
-            />
-            <Field
-              label={t("Source Measure ID (optional)")}
-              value={ev.sourceMeasureId}
-              onChangeText={editorForm.set("sourceMeasureId")}
-              placeholder={t("Source measure UUID")}
-              mono
-              autoCorrect={false}
-            />
-          </>
+          <View
+            className={cn(
+              "gap-item",
+              isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+            )}
+          >
+            <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+              <Field
+                label={t("Semantic Model")}
+                value={ev.semanticModelId}
+                onChangeText={editorForm.set("semanticModelId")}
+                placeholder={t("Semantic model UUID")}
+                mono
+                autoCorrect={false}
+              />
+            </View>
+            <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+              <Field
+                label={t("Source Measure ID (optional)")}
+                value={ev.sourceMeasureId}
+                onChangeText={editorForm.set("sourceMeasureId")}
+                placeholder={t("Source measure UUID")}
+                mono
+                autoCorrect={false}
+              />
+            </View>
+          </View>
         ) : null}
 
         <Field
@@ -923,25 +1001,37 @@ export default function MeasuresImprovedAiScreen() {
           autoCorrect={false}
         />
 
-        <Field
-          label={t("Business Definition")}
-          value={ev.businessDefinition}
-          onChangeText={editorForm.set("businessDefinition")}
-          placeholder={t(
-            "Explain how business users and AI should interpret this metric",
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
           )}
-          multiline
-          maxLength={LIMITS.businessDefinition}
-        />
-
-        <Field
-          label={t("Technical Description & AI Notes")}
-          value={ev.description}
-          onChangeText={editorForm.set("description")}
-          placeholder={t("Optimization summary or notes on filters and grain")}
-          multiline
-          maxLength={LIMITS.description}
-        />
+        >
+          <View className={cn(isTabletOrWide && "min-w-[240px] flex-1")}>
+            <Field
+              label={t("Business Definition")}
+              value={ev.businessDefinition}
+              onChangeText={editorForm.set("businessDefinition")}
+              placeholder={t(
+                "Explain how business users and AI should interpret this metric",
+              )}
+              multiline
+              maxLength={LIMITS.businessDefinition}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[240px] flex-1")}>
+            <Field
+              label={t("Technical Description & AI Notes")}
+              value={ev.description}
+              onChangeText={editorForm.set("description")}
+              placeholder={t(
+                "Optimization summary or notes on filters and grain",
+              )}
+              multiline
+              maxLength={LIMITS.description}
+            />
+          </View>
+        </View>
 
         <Field
           label={t("Synonyms")}
@@ -956,14 +1046,6 @@ export default function MeasuresImprovedAiScreen() {
                 ? t("synonym")
                 : t("synonyms"),
           })}
-        />
-
-        <Field
-          label={t("Improvement Gain (%)")}
-          value={ev.improvementPercentage}
-          onChangeText={editorForm.set("improvementPercentage")}
-          keyboardType="numeric"
-          mono
         />
 
         <Field
@@ -988,12 +1070,19 @@ export default function MeasuresImprovedAiScreen() {
         title={t("Analyze DAX with MCP")}
         onClose={() => setAnalyzerOpen(false)}
         footer={
-          <Btn
-            label={t("Analyze DAX")}
-            loading={analyzeDax.isPending}
-            disabled={!analyzerExpr.trim()}
-            onPress={() => analyzeDax.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={t("Analyze DAX")}
+              loading={analyzeDax.isPending}
+              disabled={!analyzerExpr.trim()}
+              onPress={() => analyzeDax.mutate()}
+            />
+          </View>
         }
       >
         {analyzeDax.error ? (
@@ -1079,11 +1168,18 @@ export default function MeasuresImprovedAiScreen() {
         }
         onClose={() => setInspectingDiff(null)}
         footer={
-          <Btn
-            variant="secondary"
-            label={t("Close")}
-            onPress={() => setInspectingDiff(null)}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              variant="secondary"
+              label={t("Close")}
+              onPress={() => setInspectingDiff(null)}
+            />
+          </View>
         }
       >
         <ScrollView horizontal className="rounded-md bg-muted p-3">
@@ -1099,7 +1195,12 @@ export default function MeasuresImprovedAiScreen() {
         title={t("Export {{file}}", { file: "_measure.tmdl" })}
         onClose={() => setExportedTmdl(null)}
         footer={
-          <>
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
             <Btn
               variant="secondary"
               icon={icons.share}
@@ -1114,7 +1215,7 @@ export default function MeasuresImprovedAiScreen() {
               label={t("Close")}
               onPress={() => setExportedTmdl(null)}
             />
-          </>
+          </View>
         }
       >
         <ScrollView horizontal className="rounded-md bg-muted p-3">
@@ -1125,7 +1226,4 @@ export default function MeasuresImprovedAiScreen() {
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

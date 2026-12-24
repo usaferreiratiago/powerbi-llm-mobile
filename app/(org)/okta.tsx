@@ -5,6 +5,7 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -30,6 +31,7 @@ import { qk } from "@/lib/api";
 import { enc, errorMessage, http, orgPath } from "@/lib/http";
 import { session, useSession } from "@/lib/session";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 interface OktaConfig {
   organizationId: string;
@@ -92,8 +94,12 @@ export default function OktaScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, organization, canAdmin } = useOrg();
   const { token } = useSession();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const configQueryKey = useMemo(
     () => qk.feature(orgId, "/okta/config"),
@@ -312,182 +318,236 @@ export default function OktaScreen() {
         />
       ) : null}
 
-      <Card>
-        <KeyValue
-          label={t("Organization")}
-          value={organization?.name ?? orgId}
-        />
-        <KeyValue
-          label={t("Session Token")}
-          value={token ? t("Present") : t("Not signed in")}
-        />
-        <KeyValue
-          label={t("Configured")}
-          value={
-            <StatusBadge
-              status={data?.configured ? "ACTIVE" : "INACTIVE"}
-              label={data?.configured ? t("Configured") : t("Not set")}
+      <View
+        className={cn(
+          "w-full gap-item",
+          isWide ? "flex-row items-start" : "flex-col",
+        )}
+      >
+        <View className={cn(isWide ? "min-w-0 flex-1" : "w-full gap-item")}>
+          <Card>
+            <KeyValue
+              label={t("Organization")}
+              value={organization?.name ?? orgId}
             />
-          }
-        />
-        {data ? <KeyValue label={t("Source")} value={t(data.source)} /> : null}
-        {data?.clientSecretHint ? (
-          <KeyValue label={t("Secret")} value={data.clientSecretHint} mono />
-        ) : null}
-        {data?.updatedAt ? (
-          <KeyValue
-            label={t("Updated")}
-            value={formatDate(data.updatedAt, i18n.language)}
-          />
-        ) : null}
-      </Card>
-
-      <Card>
-        <SectionTitle>{t("Organization Okta Configuration")}</SectionTitle>
-        {!canAdmin ? (
-          <Banner tone="info">
-            {t("Only admins and owners can modify Okta SSO settings.")}
-          </Banner>
-        ) : null}
-        <Field
-          label={t("Okta Issuer URL")}
-          value={v.issuer}
-          onChangeText={(text) => {
-            setNotice(null);
-            form.set("issuer")(text);
-          }}
-          editable={Boolean(canAdmin)}
-          placeholder="https://your-org.okta.com/oauth2/default"
-          keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label={t("Okta Client ID")}
-          value={v.clientId}
-          onChangeText={(text) => {
-            setNotice(null);
-            form.set("clientId")(text);
-          }}
-          editable={Boolean(canAdmin)}
-          placeholder="0oa1234567890abcdef"
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label={t("Okta Client Secret")}
-          value={v.clientSecret}
-          onChangeText={form.set("clientSecret")}
-          editable={Boolean(canAdmin)}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-          placeholder={
-            data?.hasClientSecret
-              ? t("Saved (enter a new value to replace)")
-              : t("Enter Okta client secret")
-          }
-        />
-        <Field
-          label={t("Redirect URI")}
-          value={v.redirectUri}
-          onChangeText={(text) => {
-            setNotice(null);
-            form.set("redirectUri")(text);
-          }}
-          editable={Boolean(canAdmin)}
-          keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Field
-          label={t("OIDC Scopes")}
-          value={v.scopes}
-          onChangeText={form.set("scopes")}
-          editable={Boolean(canAdmin)}
-          placeholder="openid profile email"
-          autoCapitalize="none"
-          autoCorrect={false}
-          mono
-        />
-        <Toggle
-          label={t("Okta SSO active for this organization")}
-          value={isActive}
-          onChange={canAdmin ? setIsActive : () => undefined}
-        />
-        {canAdmin ? (
-          <Btn
-            label={t("Save Okta Configuration")}
-            loading={save.isPending}
-            disabled={!canSave}
-            onPress={() => save.mutate()}
-          />
-        ) : null}
-      </Card>
-
-      <Card>
-        <SectionTitle>{t("Okta Authorization Flow")}</SectionTitle>
-        <Btn
-          label={t("Sign in with Okta")}
-          icon={icons.lock}
-          loading={busy("login", true)}
-          disabled={flow.isPending}
-          onPress={() => flow.mutate({ mode: "login", open: true })}
-        />
-        <Btn
-          variant="secondary"
-          label={t("Link Okta to Current User")}
-          loading={busy("link", true)}
-          disabled={flow.isPending || !token}
-          onPress={() => flow.mutate({ mode: "link", open: true })}
-        />
-        <Btn
-          variant="ghost"
-          label={t("Preview Login URL")}
-          icon={icons.eye}
-          loading={busy("login", false)}
-          disabled={flow.isPending}
-          onPress={() => flow.mutate({ mode: "login", open: false })}
-        />
-        {authorizationUrl ? (
-          <>
-            <Body muted>{t("Generated Authorization URL")}</Body>
-            <CodeBlock maxHeight={160}>{authorizationUrl}</CodeBlock>
-            <Btn
-              small
-              variant="secondary"
-              label={t("Copy")}
-              icon={icons.copy}
-              onPress={() =>
-                void Clipboard.setStringAsync(authorizationUrl)
-                  .then(() => toast.show({ message: t("Copied") }))
-                  .catch(() =>
-                    toast.show({ message: t("Unable to copy URL.") }),
-                  )
+            <KeyValue
+              label={t("Session Token")}
+              value={token ? t("Present") : t("Not signed in")}
+            />
+            <KeyValue
+              label={t("Configured")}
+              value={
+                <StatusBadge
+                  status={data?.configured ? "ACTIVE" : "INACTIVE"}
+                  label={data?.configured ? t("Configured") : t("Not set")}
+                />
               }
             />
-          </>
-        ) : null}
-      </Card>
+            {data ? (
+              <KeyValue label={t("Source")} value={t(data.source)} />
+            ) : null}
+            {data?.clientSecretHint ? (
+              <KeyValue
+                label={t("Secret")}
+                value={data.clientSecretHint}
+                mono
+              />
+            ) : null}
+            {data?.updatedAt ? (
+              <KeyValue
+                label={t("Updated")}
+                value={formatDate(data.updatedAt, i18n.language)}
+              />
+            ) : null}
+          </Card>
+          {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+          <Card>
+            <SectionTitle>{t("Okta Authorization Flow")}</SectionTitle>
+            <View
+              className={cn(
+                "gap-stack",
+                isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+                <Btn
+                  label={t("Sign in with Okta")}
+                  icon={icons.lock}
+                  loading={busy("login", true)}
+                  disabled={flow.isPending}
+                  onPress={() => flow.mutate({ mode: "login", open: true })}
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+                <Btn
+                  variant="secondary"
+                  label={t("Link Okta to Current User")}
+                  loading={busy("link", true)}
+                  disabled={flow.isPending || !token}
+                  onPress={() => flow.mutate({ mode: "link", open: true })}
+                />
+              </View>
+              <Btn
+                variant="ghost"
+                label={t("Preview Login URL")}
+                icon={icons.eye}
+                loading={busy("login", false)}
+                disabled={flow.isPending}
+                onPress={() => flow.mutate({ mode: "login", open: false })}
+              />
+            </View>
+            {authorizationUrl ? (
+              <>
+                <Body muted>{t("Generated Authorization URL")}</Body>
+                <CodeBlock maxHeight={160}>{authorizationUrl}</CodeBlock>
+                <Btn
+                  small
+                  variant="secondary"
+                  label={t("Copy")}
+                  icon={icons.copy}
+                  onPress={() =>
+                    void Clipboard.setStringAsync(authorizationUrl)
+                      .then(() => toast.show({ message: t("Copied") }))
+                      .catch(() =>
+                        toast.show({ message: t("Unable to copy URL.") }),
+                      )
+                  }
+                />
+              </>
+            ) : null}
+          </Card>
 
-      {callbackResult ? (
-        <Card>
-          <SectionTitle>{t("Latest Okta Callback Result")}</SectionTitle>
-          <CodeBlock>
-            {pretty({
-              ...callbackResult,
-              accessToken: callbackResult.accessToken ? "••••" : undefined,
-            })}
-          </CodeBlock>
-        </Card>
-      ) : null}
+          {callbackResult ? (
+            <Card>
+              <SectionTitle>{t("Latest Okta Callback Result")}</SectionTitle>
+              <CodeBlock>
+                {pretty({
+                  ...callbackResult,
+                  accessToken: callbackResult.accessToken ? "••••" : undefined,
+                })}
+              </CodeBlock>
+            </Card>
+          ) : null}
+        </View>
+
+        <View className={cn(isWide ? "min-w-0 flex-[1.35]" : "w-full")}>
+          <Card>
+            <SectionTitle>{t("Organization Okta Configuration")}</SectionTitle>
+            {!canAdmin ? (
+              <Banner tone="info">
+                {t("Only admins and owners can modify Okta SSO settings.")}
+              </Banner>
+            ) : null}
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[240px] flex-1")}>
+                <Field
+                  label={t("Okta Issuer URL")}
+                  value={v.issuer}
+                  onChangeText={(text) => {
+                    setNotice(null);
+                    form.set("issuer")(text);
+                  }}
+                  editable={Boolean(canAdmin)}
+                  placeholder="https://your-org.okta.com/oauth2/default"
+                  keyboardType="url"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Okta Client ID")}
+                  value={v.clientId}
+                  onChangeText={(text) => {
+                    setNotice(null);
+                    form.set("clientId")(text);
+                  }}
+                  editable={Boolean(canAdmin)}
+                  placeholder="0oa1234567890abcdef"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+            </View>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Okta Client Secret")}
+                  value={v.clientSecret}
+                  onChangeText={form.set("clientSecret")}
+                  editable={Boolean(canAdmin)}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                  placeholder={
+                    data?.hasClientSecret
+                      ? t("Saved (enter a new value to replace)")
+                      : t("Enter Okta client secret")
+                  }
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("OIDC Scopes")}
+                  value={v.scopes}
+                  onChangeText={form.set("scopes")}
+                  editable={Boolean(canAdmin)}
+                  placeholder="openid profile email"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  mono
+                />
+              </View>
+            </View>
+            <Field
+              label={t("Redirect URI")}
+              value={v.redirectUri}
+              onChangeText={(text) => {
+                setNotice(null);
+                form.set("redirectUri")(text);
+              }}
+              editable={Boolean(canAdmin)}
+              keyboardType="url"
+              autoCapitalize="none"
+              autoCorrect={false}
+              mono
+            />
+            <Toggle
+              label={t("Okta SSO active for this organization")}
+              value={isActive}
+              onChange={canAdmin ? setIsActive : () => undefined}
+            />
+            {canAdmin ? (
+              <View
+                className={cn(
+                  "gap-stack",
+                  isTabletOrWide && "flex-row justify-end",
+                )}
+              >
+                <Btn
+                  label={t("Save Okta Configuration")}
+                  loading={save.isPending}
+                  disabled={!canSave}
+                  onPress={() => save.mutate()}
+                />
+              </View>
+            ) : null}
+          </Card>
+        </View>
+      </View>
     </Screen>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }
