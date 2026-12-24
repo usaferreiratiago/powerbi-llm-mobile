@@ -356,8 +356,7 @@ export default function AiScreen() {
         `${base}/generate`,
         {
           provider,
-          model: resolvedModel,
-          ...(v.baseUrl.trim() ? { baseUrl: v.baseUrl.trim() } : {}),
+          ...(resolvedModel ? { model: resolvedModel } : {}),
           prompt: prompt.trim(),
         },
       );
