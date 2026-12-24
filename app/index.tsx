@@ -6,12 +6,13 @@ import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-    KeyboardAvoidingView,
-    Platform,
-    Pressable,
-    ScrollView,
-    Text,
-    View,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -32,11 +33,15 @@ const emailLooksValid = (value: string) => /^\S+@\S+\.\S+$/.test(value.trim());
 export default function AuthScreen() {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const c = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { token, apiUrl } = useSession();
   const params = useLocalSearchParams<{ resetToken?: string }>();
+
+  const isWide = width >= 900;
+  const isTablet = width >= 640 && width < 900;
 
   const [view, setView] = useState<AuthView>(
     params.resetToken ? "reset" : "signin",
@@ -48,7 +53,6 @@ export default function AuthScreen() {
   const [resetToken, setResetToken] = useState(params.resetToken ?? "");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [server, setServer] = useState(apiUrl);
-  const [serverOpen, setServerOpen] = useState(false);
   const [notice, setNotice] = useState<{
     tone: "success" | "error";
     text: string;
@@ -186,6 +190,317 @@ export default function AuthScreen() {
     password.length >= MIN_PASSWORD &&
     confirmPassword.length > 0;
 
+  const horizontalPadding = isWide ? 36 : isTablet ? 32 : 20;
+
+  const heroSection = (
+    <View
+      className={cn(
+        "bg-sidebar",
+        isWide ? "flex-1 justify-center px-10 py-12" : "px-margin pb-group",
+      )}
+      style={
+        isWide
+          ? {
+              paddingTop: Math.max(insets.top, 24) + 16,
+              paddingBottom: Math.max(insets.bottom, 24) + 16,
+            }
+          : {
+              paddingTop: insets.top + 12,
+              paddingHorizontal: horizontalPadding,
+            }
+      }
+    >
+      <View
+        style={isWide ? { maxWidth: 480, width: "100%" } : readable}
+        className="gap-group"
+      >
+        <View className="flex-row items-center justify-between">
+          <Logo onDark />
+          <LanguageButton onDark />
+        </View>
+        <View className="gap-item">
+          <Text
+            className="font-mono text-[12px] uppercase leading-[16px] text-primary"
+            style={{ letterSpacing: 1.4 }}
+          >
+            {t("Semantic governance")}
+          </Text>
+          <Text
+            className={cn(
+              "font-display-bold text-sidebar-foreground",
+              isWide
+                ? "text-[34px] leading-[40px]"
+                : isTablet
+                  ? "text-[31px] leading-[37px]"
+                  : "text-[28px] leading-[34px]",
+            )}
+            style={{ letterSpacing: -0.6 }}
+          >
+            {t("One trusted definition for every number your AI quotes.")}
+          </Text>
+        </View>
+        <View className="gap-stack">
+          {[
+            "Approval workflow for measures and semantic models",
+            "LLM context built from approved measures and glossary only",
+            "Multi-tenant, role-based, fully audited",
+          ].map((line) => (
+            <View key={line} className="flex-row items-start gap-stack">
+              <View className="pt-[2px]">
+                <Icon icon={icons.checkCircle} size={16} color={c.primary} />
+              </View>
+              <Text className="flex-1 font-body text-[14px] leading-[20px] text-sidebar-foreground">
+                {t(line)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+
+  const formSection = (
+    <View
+      className={cn(
+        "flex-1 bg-background",
+        isWide
+          ? "items-center justify-center px-10 py-12"
+          : isTablet
+            ? "items-center px-8 py-9"
+            : "px-margin pt-group",
+      )}
+      style={
+        isWide
+          ? {
+              paddingTop: Math.max(insets.top, 24) + 16,
+              paddingBottom: Math.max(insets.bottom, 24) + 16,
+            }
+          : {
+              paddingHorizontal: horizontalPadding,
+              paddingBottom: insets.bottom + 32,
+            }
+      }
+    >
+      <View
+        style={{
+          ...readable,
+          width: "100%",
+          maxWidth: isWide ? 440 : isTablet ? 520 : 680,
+        }}
+        className={cn(
+          "gap-inset",
+          (isWide || isTablet) &&
+            "rounded-card border-hairline border-border bg-card p-6",
+        )}
+      >
+        {view === "signin" || view === "register" ? (
+          <View
+            className="flex-row rounded-control bg-muted p-inline"
+            accessibilityRole="tablist"
+          >
+            {(["signin", "register"] as const).map((tab) => (
+              <Pressable
+                key={tab}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: view === tab }}
+                onPress={() => switchView(tab)}
+                className={cn(
+                  "min-h-[44px] flex-1 items-center justify-center rounded-[6px]",
+                  view === tab && "bg-card",
+                )}
+              >
+                <Text
+                  className={cn(
+                    "font-body-semibold text-[14px] leading-[20px]",
+                    view === tab ? "text-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {tab === "signin" ? t("Sign in") : t("Create workspace")}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+        <View className="gap-inline">
+          <Text
+            accessibilityRole="header"
+            className="font-display text-[22px] leading-[28px] text-foreground"
+          >
+            {view === "signin"
+              ? t("Welcome")
+              : view === "register"
+                ? t("Start a workspace")
+                : view === "forgot"
+                  ? t("Forgot password")
+                  : t("Reset password")}
+          </Text>
+          <Text className="font-body text-[15px] leading-[21px] text-muted-foreground">
+            {view === "signin"
+              ? t("Sign in to your organization.")
+              : view === "register"
+                ? t("You'll be the owner of a new organization.")
+                : view === "forgot"
+                  ? t(
+                      "Enter your account email and we will send a password reset link.",
+                    )
+                  : t("Choose a new password for your account.")}
+          </Text>
+        </View>
+
+        {notice ? <Banner tone={notice.tone}>{notice.text}</Banner> : null}
+
+        {view === "register" ? (
+          <View className={cn("gap-inset", isTablet && "flex-row flex-wrap")}>
+            <View className={cn(isTablet && "min-w-[220px] flex-1")}>
+              <Field
+                label={t("Your name")}
+                value={name}
+                onChangeText={setName}
+                autoCapitalize="words"
+                autoComplete="name"
+                textContentType="name"
+              />
+            </View>
+            <View className={cn(isTablet && "min-w-[220px] flex-1")}>
+              <Field
+                label={t("Organization")}
+                value={organizationName}
+                onChangeText={setOrganizationName}
+                autoCapitalize="words"
+                autoComplete="organization"
+                textContentType="organizationName"
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {view === "reset" ? (
+          <Field
+            label={t("Reset token")}
+            value={resetToken}
+            onChangeText={setResetToken}
+            mono
+            hint={t("Paste the token from the password reset email.")}
+          />
+        ) : (
+          <Field
+            label={t("Email")}
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoComplete="email"
+            textContentType="emailAddress"
+            autoCorrect={false}
+          />
+        )}
+
+        {view !== "forgot" ? (
+          <Field
+            label={view === "reset" ? t("New password") : t("Password")}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            autoComplete={
+              view === "signin" ? "current-password" : "new-password"
+            }
+            textContentType={view === "signin" ? "password" : "newPassword"}
+            hint={view === "signin" ? undefined : t("At least 10 characters")}
+            error={
+              view !== "signin" && passwordTooShort
+                ? t("At least 10 characters")
+                : null
+            }
+          />
+        ) : null}
+
+        {view === "reset" ? (
+          <Field
+            label={t("Confirm new password")}
+            value={confirmPassword}
+            onChangeText={setConfirmPassword}
+            secureTextEntry
+            autoComplete="new-password"
+            textContentType="newPassword"
+          />
+        ) : null}
+
+        {view === "signin" ? (
+          <>
+            <Btn
+              label={t("Sign in")}
+              onPress={() => signIn.mutate()}
+              loading={signIn.isPending}
+              disabled={!canSignIn}
+            />
+            <Btn
+              label={t("Forgot password?")}
+              variant="ghost"
+              onPress={() => switchView("forgot")}
+            />
+            <View className="flex-row items-center gap-item">
+              <View className="h-hairline flex-1 bg-border" />
+              <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
+                {t("Or continue with")}
+              </Text>
+              <View className="h-hairline flex-1 bg-border" />
+            </View>
+            <Btn
+              label={t("Continue with Microsoft SSO")}
+              variant="secondary"
+              icon={icons.key}
+              onPress={() => microsoft.mutate()}
+              loading={microsoft.isPending}
+            />
+          </>
+        ) : null}
+        {view === "register" ? (
+          <Btn
+            label={t("Create workspace")}
+            onPress={() => register.mutate()}
+            loading={register.isPending}
+            disabled={!canRegister}
+          />
+        ) : null}
+        {view === "forgot" ? (
+          <>
+            <Btn
+              label={t("Send reset link")}
+              onPress={() => forgot.mutate()}
+              loading={forgot.isPending}
+              disabled={!emailLooksValid(email)}
+            />
+            <Btn
+              label={t("I have a reset token")}
+              variant="secondary"
+              onPress={() => switchView("reset")}
+            />
+            <Btn
+              label={t("Back to sign in")}
+              variant="ghost"
+              onPress={() => switchView("signin")}
+            />
+          </>
+        ) : null}
+        {view === "reset" ? (
+          <>
+            <Btn
+              label={t("Update password")}
+              onPress={() => reset.mutate()}
+              loading={reset.isPending}
+              disabled={!canReset}
+            />
+            <Btn
+              label={t("Back to sign in")}
+              variant="ghost"
+              onPress={() => switchView("signin")}
+            />
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
@@ -194,261 +509,19 @@ export default function AuthScreen() {
       <ScrollView
         className="flex-1 bg-background"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={{
+          flexGrow: 1,
+          paddingBottom: isWide ? 0 : insets.bottom + 16,
+        }}
       >
         <View
-          className="bg-sidebar px-margin pb-group"
-          style={{ paddingTop: insets.top + 12 }}
+          className={cn(
+            "flex-1",
+            isWide ? "min-h-screen flex-row" : "flex-col",
+          )}
         >
-          <View style={readable} className="gap-group">
-            <View className="flex-row items-center justify-between">
-              <Logo onDark />
-              <LanguageButton onDark />
-            </View>
-            <View className="gap-item">
-              <Text
-                className="font-mono text-[12px] uppercase leading-[16px] text-primary"
-                style={{ letterSpacing: 1.4 }}
-              >
-                {t("Semantic governance")}
-              </Text>
-              <Text
-                className="font-display-bold text-[28px] leading-[34px] text-sidebar-foreground"
-                style={{ letterSpacing: -0.6 }}
-              >
-                {t("One trusted definition for every number your AI quotes.")}
-              </Text>
-            </View>
-            <View className="gap-stack">
-              {[
-                "Approval workflow for measures and semantic models",
-                "LLM context built from approved measures and glossary only",
-                "Multi-tenant, role-based, fully audited",
-              ].map((line) => (
-                <View key={line} className="flex-row items-start gap-stack">
-                  <View className="pt-[2px]">
-                    <Icon
-                      icon={icons.checkCircle}
-                      size={16}
-                      color={c.primary}
-                    />
-                  </View>
-                  <Text className="flex-1 font-body text-[14px] leading-[20px] text-sidebar-foreground">
-                    {t(line)}
-                  </Text>
-                </View>
-              ))}
-            </View>
-          </View>
-        </View>
-
-        <View className="px-margin pt-group">
-          <View style={readable} className="gap-inset">
-            {view === "signin" || view === "register" ? (
-              <View
-                className="flex-row rounded-control bg-muted p-inline"
-                accessibilityRole="tablist"
-              >
-                {(["signin", "register"] as const).map((tab) => (
-                  <Pressable
-                    key={tab}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: view === tab }}
-                    onPress={() => switchView(tab)}
-                    className={cn(
-                      "min-h-[44px] flex-1 items-center justify-center rounded-[6px]",
-                      view === tab && "bg-card",
-                    )}
-                  >
-                    <Text
-                      className={cn(
-                        "font-body-semibold text-[14px] leading-[20px]",
-                        view === tab
-                          ? "text-foreground"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {tab === "signin" ? t("Sign in") : t("Create workspace")}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            ) : null}
-
-            <View className="gap-inline">
-              <Text
-                accessibilityRole="header"
-                className="font-display text-[22px] leading-[28px] text-foreground"
-              >
-                {view === "signin"
-                  ? t("Welcome")
-                  : view === "register"
-                    ? t("Start a workspace")
-                    : view === "forgot"
-                      ? t("Forgot password")
-                      : t("Reset password")}
-              </Text>
-              <Text className="font-body text-[15px] leading-[21px] text-muted-foreground">
-                {view === "signin"
-                  ? t("Sign in to your organization.")
-                  : view === "register"
-                    ? t("You'll be the owner of a new organization.")
-                    : view === "forgot"
-                      ? t(
-                          "Enter your account email and we will send a password reset link.",
-                        )
-                      : t("Choose a new password for your account.")}
-              </Text>
-            </View>
-
-            {notice ? <Banner tone={notice.tone}>{notice.text}</Banner> : null}
-
-            {view === "register" ? (
-              <>
-                <Field
-                  label={t("Your name")}
-                  value={name}
-                  onChangeText={setName}
-                  autoCapitalize="words"
-                  autoComplete="name"
-                  textContentType="name"
-                />
-                <Field
-                  label={t("Organization")}
-                  value={organizationName}
-                  onChangeText={setOrganizationName}
-                  autoCapitalize="words"
-                  autoComplete="organization"
-                  textContentType="organizationName"
-                />
-              </>
-            ) : null}
-
-            {view === "reset" ? (
-              <Field
-                label={t("Reset token")}
-                value={resetToken}
-                onChangeText={setResetToken}
-                mono
-                hint={t("Paste the token from the password reset email.")}
-              />
-            ) : (
-              <Field
-                label={t("Email")}
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoComplete="email"
-                textContentType="emailAddress"
-                autoCorrect={false}
-              />
-            )}
-
-            {view !== "forgot" ? (
-              <Field
-                label={view === "reset" ? t("New password") : t("Password")}
-                value={password}
-                onChangeText={setPassword}
-                secureTextEntry
-                autoComplete={
-                  view === "signin" ? "current-password" : "new-password"
-                }
-                textContentType={view === "signin" ? "password" : "newPassword"}
-                hint={
-                  view === "signin" ? undefined : t("At least 10 characters")
-                }
-                error={
-                  view !== "signin" && passwordTooShort
-                    ? t("At least 10 characters")
-                    : null
-                }
-              />
-            ) : null}
-
-            {view === "reset" ? (
-              <Field
-                label={t("Confirm new password")}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                secureTextEntry
-                autoComplete="new-password"
-                textContentType="newPassword"
-              />
-            ) : null}
-
-            {view === "signin" ? (
-              <>
-                <Btn
-                  label={t("Sign in")}
-                  onPress={() => signIn.mutate()}
-                  loading={signIn.isPending}
-                  disabled={!canSignIn}
-                />
-                <Btn
-                  label={t("Forgot password?")}
-                  variant="ghost"
-                  onPress={() => switchView("forgot")}
-                />
-                <View className="flex-row items-center gap-item">
-                  <View className="h-hairline flex-1 bg-border" />
-                  <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
-                    {t("Or continue with")}
-                  </Text>
-                  <View className="h-hairline flex-1 bg-border" />
-                </View>
-                <Btn
-                  label={t("Continue with Microsoft SSO")}
-                  variant="secondary"
-                  icon={icons.key}
-                  onPress={() => microsoft.mutate()}
-                  loading={microsoft.isPending}
-                />
-              </>
-            ) : null}
-            {view === "register" ? (
-              <Btn
-                label={t("Create workspace")}
-                onPress={() => register.mutate()}
-                loading={register.isPending}
-                disabled={!canRegister}
-              />
-            ) : null}
-            {view === "forgot" ? (
-              <>
-                <Btn
-                  label={t("Send reset link")}
-                  onPress={() => forgot.mutate()}
-                  loading={forgot.isPending}
-                  disabled={!emailLooksValid(email)}
-                />
-                <Btn
-                  label={t("I have a reset token")}
-                  variant="secondary"
-                  onPress={() => switchView("reset")}
-                />
-                <Btn
-                  label={t("Back to sign in")}
-                  variant="ghost"
-                  onPress={() => switchView("signin")}
-                />
-              </>
-            ) : null}
-            {view === "reset" ? (
-              <>
-                <Btn
-                  label={t("Update password")}
-                  onPress={() => reset.mutate()}
-                  loading={reset.isPending}
-                  disabled={!canReset}
-                />
-                <Btn
-                  label={t("Back to sign in")}
-                  variant="ghost"
-                  onPress={() => switchView("signin")}
-                />
-              </>
-            ) : null}
-          </View>
+          {heroSection}
+          {formSection}
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
