@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import {
@@ -24,6 +24,7 @@ import { api, qk, type GlossaryTerm } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
 import { splitList } from "@/lib/roles";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 function normalizeSynonyms(raw: unknown): string[] {
   if (Array.isArray(raw)) {
@@ -39,7 +40,11 @@ export default function GlossaryScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canEdit } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<GlossaryTerm | null>(null);
@@ -134,6 +139,82 @@ export default function GlossaryScreen() {
 
   const totalCount = Array.isArray(glossary.data) ? glossary.data.length : 0;
 
+  const renderTermCard = (item: GlossaryTerm) => {
+    const syns = normalizeSynonyms(item.synonyms);
+    return (
+      <Card>
+        <Text
+          numberOfLines={1}
+          className="font-body-semibold text-[16px] leading-[22px] text-foreground"
+        >
+          {item.term}
+        </Text>
+        <Body>{item.definition}</Body>
+        {syns.length ? (
+          <View className="flex-row flex-wrap gap-stack">
+            {syns.map((synonym) => (
+              <Badge key={synonym} label={synonym} />
+            ))}
+          </View>
+        ) : null}
+        {canEdit ? (
+          <View className="flex-row flex-wrap gap-stack">
+            <Btn
+              small
+              variant="secondary"
+              label={t("Edit")}
+              icon={icons.edit}
+              onPress={() => startEdit(item)}
+            />
+            <Btn
+              small
+              variant="ghost"
+              label={t("Delete")}
+              icon={icons.trash}
+              loading={remove.isPending && remove.variables === item.id}
+              onPress={() => void askDelete(item)}
+            />
+          </View>
+        ) : null}
+      </Card>
+    );
+  };
+  {
+    /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+  }
+  const emptyContent = glossary.isLoading ? (
+    <SkeletonRows />
+  ) : glossary.error ? undefined : totalCount > 0 && filtered.length === 0 ? (
+    <EmptyState
+      icon={icons.book}
+      title={t("No matching terms")}
+      hint={t(
+        'No glossary terms matched "{{query}}". Try another search term.',
+        { query: search.trim() },
+      )}
+      action={
+        <Btn
+          variant="secondary"
+          label={t("Clear search")}
+          onPress={() => setSearch("")}
+        />
+      }
+    />
+  ) : (
+    <EmptyState
+      icon={icons.book}
+      title={t("No glossary terms")}
+      hint={t(
+        "Define the business terms your teams use so answers stay consistent.",
+      )}
+      action={
+        canEdit ? (
+          <Btn label={t("Add term")} icon={icons.plus} onPress={startCreate} />
+        ) : undefined
+      }
+    />
+  );
+
   return (
     <>
       <Screen<GlossaryTerm>
@@ -148,84 +229,16 @@ export default function GlossaryScreen() {
         }
         refreshing={glossary.isRefetching}
         onRefresh={() => void glossary.refetch()}
-        list={{
-          data: filtered,
-          keyExtractor: (item) => item.id,
-          renderItem: (item) => {
-            const syns = normalizeSynonyms(item.synonyms);
-            return (
-              <Card>
-                <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                  {item.term}
-                </Text>
-                <Body>{item.definition}</Body>
-                {syns.length ? (
-                  <View className="flex-row flex-wrap gap-stack">
-                    {syns.map((synonym) => (
-                      <Badge key={synonym} label={synonym} />
-                    ))}
-                  </View>
-                ) : null}
-                {canEdit ? (
-                  <View className="flex-row flex-wrap gap-stack">
-                    <Btn
-                      small
-                      variant="secondary"
-                      label={t("Edit")}
-                      icon={icons.edit}
-                      onPress={() => startEdit(item)}
-                    />
-                    <Btn
-                      small
-                      variant="ghost"
-                      label={t("Delete")}
-                      icon={icons.trash}
-                      loading={remove.isPending && remove.variables === item.id}
-                      onPress={() => void askDelete(item)}
-                    />
-                  </View>
-                ) : null}
-              </Card>
-            );
-          },
-          empty: glossary.isLoading ? (
-            <SkeletonRows />
-          ) : glossary.error ? undefined : totalCount > 0 &&
-            filtered.length === 0 ? (
-            <EmptyState
-              icon={icons.book}
-              title={t("No matching terms")}
-              hint={t(
-                'No glossary terms matched "{{query}}". Try another search term.',
-                { query: search.trim() },
-              )}
-              action={
-                <Btn
-                  variant="secondary"
-                  label={t("Clear search")}
-                  onPress={() => setSearch("")}
-                />
+        list={
+          isWide
+            ? undefined
+            : {
+                data: filtered,
+                keyExtractor: (item) => item.id,
+                renderItem: renderTermCard,
+                empty: emptyContent,
               }
-            />
-          ) : (
-            <EmptyState
-              icon={icons.book}
-              title={t("No glossary terms")}
-              hint={t(
-                "Define the business terms your teams use so answers stay consistent.",
-              )}
-              action={
-                canEdit ? (
-                  <Btn
-                    label={t("Add term")}
-                    icon={icons.plus}
-                    onPress={startCreate}
-                  />
-                ) : undefined
-              }
-            />
-          ),
-        }}
+        }
       >
         {glossary.error ? (
           <ErrorBox
@@ -234,19 +247,47 @@ export default function GlossaryScreen() {
             onRetry={() => void glossary.refetch()}
           />
         ) : null}
-        <Field
-          label={t("Search")}
-          value={search}
-          onChangeText={setSearch}
-          placeholder={t("Search terms, definitions or synonyms")}
-          returnKeyType="search"
-          autoCorrect={false}
-        />
-        {glossary.data ? (
-          <Body muted>
-            {filtered.length}
-            {normalizedSearch ? `/${totalCount}` : ""} {t("terms")}
-          </Body>
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide
+              ? "flex-row flex-wrap items-end justify-between"
+              : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[280px] flex-1")}>
+            <Field
+              label={t("Search")}
+              value={search}
+              onChangeText={setSearch}
+              placeholder={t("Search terms, definitions or synonyms")}
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+          </View>
+          {glossary.data ? (
+            <Body muted>
+              {filtered.length}
+              {normalizedSearch ? `/${totalCount}` : ""} {t("terms")}
+            </Body>
+          ) : null}
+        </View>
+
+        {isWide ? (
+          filtered.length === 0 ? (
+            emptyContent
+          ) : (
+            <View className="flex-row flex-wrap gap-item">
+              {filtered.map((item) => (
+                <View
+                  key={item.id}
+                  className="min-w-[340px] flex-1 basis-[48%]"
+                >
+                  {renderTermCard(item)}
+                </View>
+              ))}
+            </View>
+          )
         ) : null}
       </Screen>
 
@@ -255,23 +296,47 @@ export default function GlossaryScreen() {
         title={editing ? t("Edit term") : t("Add term")}
         onClose={() => setOpen(false)}
         footer={
-          <Btn
-            label={editing ? t("Save") : t("Create")}
-            loading={save.isPending}
-            disabled={!term.trim() || !definition.trim()}
-            onPress={() => save.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={editing ? t("Save") : t("Create")}
+              loading={save.isPending}
+              disabled={!term.trim() || !definition.trim()}
+              onPress={() => save.mutate()}
+            />
+          </View>
         }
       >
         {save.error ? (
           <Banner tone="error">{errorMessage(save.error)}</Banner>
         ) : null}
-        <Field
-          label={t("Term")}
-          value={term}
-          onChangeText={setTerm}
-          autoCapitalize="sentences"
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Term")}
+              value={term}
+              onChangeText={setTerm}
+              autoCapitalize="sentences"
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Synonyms")}
+              value={synonyms}
+              onChangeText={setSynonyms}
+              hint={t("Comma-separated")}
+            />
+          </View>
+        </View>
         <Field
           label={t("Definition")}
           value={definition}
@@ -279,16 +344,7 @@ export default function GlossaryScreen() {
           area
           autoCapitalize="sentences"
         />
-        <Field
-          label={t("Synonyms")}
-          value={synonyms}
-          onChangeText={setSynonyms}
-          hint={t("Comma-separated")}
-        />
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

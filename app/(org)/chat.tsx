@@ -2,7 +2,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, TextInput, View } from "react-native";
+import {
+  Pressable,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -123,8 +129,12 @@ export default function ChatScreen() {
   const c = useThemeColors();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId } = useOrg();
   const base = `${orgPath(orgId)}/chat`;
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const [messages, setMessages] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
@@ -373,6 +383,8 @@ export default function ChatScreen() {
     [models.data?.items, t],
   );
 
+  const bubbleMaxWidth = isWide ? "72%" : isTabletOrWide ? "82%" : undefined;
+
   return (
     <>
       <Screen<Turn>
@@ -402,11 +414,16 @@ export default function ChatScreen() {
           keyExtractor: (turn) => turn.id,
           renderItem: (turn) => (
             <View
+              style={bubbleMaxWidth ? { maxWidth: bubbleMaxWidth } : undefined}
               className={cn(
                 "gap-stack rounded-card p-inset",
                 turn.role === "user"
-                  ? "ml-group bg-secondary"
-                  : "mr-inline border-hairline border-border bg-card",
+                  ? isTabletOrWide
+                    ? "self-end bg-secondary"
+                    : "ml-group bg-secondary"
+                  : isTabletOrWide
+                    ? "self-start border-hairline border-border bg-card"
+                    : "mr-inline border-hairline border-border bg-card",
               )}
             >
               <Text className="font-mono text-[11px] uppercase leading-[16px] text-muted-foreground">
@@ -450,13 +467,21 @@ export default function ChatScreen() {
               title={t("Start a conversation")}
               hint={t("Pick a starter question or type your own below.")}
               action={
-                <View className="w-full gap-stack">
+                <View
+                  className={cn(
+                    "w-full gap-stack",
+                    isTabletOrWide && "flex-row flex-wrap",
+                  )}
+                >
                   {STARTER_QUESTIONS.map((starter) => (
                     <Pressable
                       key={starter}
                       accessibilityRole="button"
                       onPress={() => send(t(starter))}
-                      className="min-h-[44px] justify-center rounded-control border-hairline border-border bg-card px-[12px] py-stack active:bg-secondary"
+                      className={cn(
+                        "min-h-[44px] justify-center rounded-control border-hairline border-border bg-card px-[12px] py-stack active:bg-secondary",
+                        isTabletOrWide && "min-w-[260px] flex-1 basis-[47%]",
+                      )}
                     >
                       <Text className="font-body text-[14px] leading-[20px] text-foreground">
                         {t(starter)}
@@ -482,7 +507,7 @@ export default function ChatScreen() {
               placeholder={t("Ask a question about your semantic model…")}
               placeholderTextColor={c.mutedForeground}
               multiline
-              className="max-h-[120px] min-h-[44px] flex-1 rounded-control border-hairline border-border bg-card px-[12px] py-[10px] font-body text-[16px] text-foreground"
+              className="max-h-[140px] min-h-[44px] flex-1 rounded-control border-hairline border-border bg-card px-[12px] py-[10px] font-body text-[16px] text-foreground"
             />
             <Pressable
               accessibilityRole="button"
@@ -517,83 +542,96 @@ export default function ChatScreen() {
         {!sessions.isLoading && sortedSessions.length === 0 ? (
           <Body muted>{t("No saved conversations yet.")}</Body>
         ) : null}
-        {sortedSessions.map((item) => (
-          <View
-            key={item.id}
-            className="gap-stack rounded-card border-hairline border-border bg-card p-inset"
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={item.title}
-              onPress={() => openSession.mutate(item.id)}
-              className="min-h-[44px] justify-center active:opacity-70"
+        <View
+          className={cn(
+            "gap-stack",
+            isTabletOrWide && "flex-row flex-wrap items-stretch",
+          )}
+        >
+          {sortedSessions.map((item) => (
+            <View
+              key={item.id}
+              className={cn(
+                "gap-stack rounded-card border-hairline border-border bg-card p-inset",
+                isTabletOrWide && "min-w-[260px] flex-1 basis-[47%]",
+              )}
             >
-              <Text className="font-body-semibold text-[15px] leading-[20px] text-foreground">
-                {item.isPinned ? "• " : ""}
-                {item.title}
-              </Text>
-              <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
-                {item.messageCount} {t("messages")} ·{" "}
-                {formatDate(item.updatedAt, i18n.language)}
-              </Text>
-            </Pressable>
-            <View className="flex-row flex-wrap gap-stack">
-              <Btn
-                small
-                variant="secondary"
-                icon={icons.pin}
-                label={item.isPinned ? t("Unpin") : t("Pin")}
-                onPress={() =>
-                  patchSession.mutate({
-                    id: item.id,
-                    body: { isPinned: !item.isPinned },
-                  })
-                }
-              />
-              <Btn
-                small
-                variant="secondary"
-                icon={icons.edit}
-                label={t("Rename")}
-                onPress={() => {
-                  setRenaming(item);
-                  setRenameValue(item.title);
-                }}
-              />
-              <Btn
-                small
-                variant="ghost"
-                icon={icons.trash}
-                label={t("Delete")}
-                onPress={() => void askDelete(item)}
-              />
-            </View>
-            {renaming?.id === item.id ? (
-              <View className="gap-stack">
-                <Field
-                  label={t("Title")}
-                  value={renameValue}
-                  onChangeText={setRenameValue}
-                  autoCapitalize="sentences"
-                />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={item.title}
+                onPress={() => openSession.mutate(item.id)}
+                className="min-h-[44px] justify-center active:opacity-70"
+              >
+                <Text
+                  numberOfLines={2}
+                  className="font-body-semibold text-[15px] leading-[20px] text-foreground"
+                >
+                  {item.isPinned ? "• " : ""}
+                  {item.title}
+                </Text>
+                <Text className="font-body text-[13px] leading-[18px] text-muted-foreground">
+                  {item.messageCount} {t("messages")} ·{" "}
+                  {formatDate(item.updatedAt, i18n.language)}
+                </Text>
+              </Pressable>
+              <View className="flex-row flex-wrap gap-stack">
                 <Btn
                   small
-                  label={t("Save")}
-                  loading={patchSession.isPending}
-                  disabled={!renameValue.trim()}
+                  variant="secondary"
+                  icon={icons.pin}
+                  label={item.isPinned ? t("Unpin") : t("Pin")}
                   onPress={() =>
                     patchSession.mutate({
                       id: item.id,
-                      body: { title: renameValue.trim() },
+                      body: { isPinned: !item.isPinned },
                     })
                   }
                 />
+                <Btn
+                  small
+                  variant="secondary"
+                  icon={icons.edit}
+                  label={t("Rename")}
+                  onPress={() => {
+                    setRenaming(item);
+                    setRenameValue(item.title);
+                  }}
+                />
+                <Btn
+                  small
+                  variant="ghost"
+                  icon={icons.trash}
+                  label={t("Delete")}
+                  onPress={() => void askDelete(item)}
+                />
               </View>
-            ) : null}
-          </View>
-        ))}
+              {renaming?.id === item.id ? (
+                <View className="gap-stack">
+                  <Field
+                    label={t("Title")}
+                    value={renameValue}
+                    onChangeText={setRenameValue}
+                    autoCapitalize="sentences"
+                  />
+                  <Btn
+                    small
+                    label={t("Save")}
+                    loading={patchSession.isPending}
+                    disabled={!renameValue.trim()}
+                    onPress={() =>
+                      patchSession.mutate({
+                        id: item.id,
+                        body: { title: renameValue.trim() },
+                      })
+                    }
+                  />
+                </View>
+              ) : null}
+            </View>
+          ))}
+        </View>
       </Sheet>
-
+      {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
       <Sheet
         visible={settingsOpen}
         title={t("Settings")}
@@ -608,37 +646,59 @@ export default function ChatScreen() {
           value={provider}
           onChange={(next) => setProvider(next as ChatProvider)}
         />
-        <Field
-          label={t("Model override")}
-          value={modelOverride}
-          onChangeText={setModelOverride}
-          mono
-          autoCorrect={false}
-          hint={t("Optional")}
-        />
-        <SelectField
-          label={t("Semantic model")}
-          options={modelOptions}
-          value={semanticModelId}
-          onChange={setSemanticModelId}
-          placeholder={t("All models")}
-        />
-        <Chips
-          label={t("Document status")}
-          options={[
-            { value: "all", label: t("All") },
-            { value: "ENRICHED", label: t("Enriched") },
-            { value: "RAW", label: t("Raw") },
-          ]}
-          value={statusFilter}
-          onChange={(next) => setStatusFilter(next as StatusFilter)}
-        />
-        <Field
-          label={t("Max context documents")}
-          value={maxContextDocs}
-          onChangeText={setMaxContextDocs}
-          keyboardType="number-pad"
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+            <Field
+              label={t("Model override")}
+              value={modelOverride}
+              onChangeText={setModelOverride}
+              mono
+              autoCorrect={false}
+              hint={t("Optional")}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+            <SelectField
+              label={t("Semantic model")}
+              options={modelOptions}
+              value={semanticModelId}
+              onChange={setSemanticModelId}
+              placeholder={t("All models")}
+            />
+          </View>
+        </View>
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Chips
+              label={t("Document status")}
+              options={[
+                { value: "all", label: t("All") },
+                { value: "ENRICHED", label: t("Enriched") },
+                { value: "RAW", label: t("Raw") },
+              ]}
+              value={statusFilter}
+              onChange={(next) => setStatusFilter(next as StatusFilter)}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+            <Field
+              label={t("Max context documents")}
+              value={maxContextDocs}
+              onChangeText={setMaxContextDocs}
+              keyboardType="number-pad"
+            />
+          </View>
+        </View>
         <Text className="font-body-medium text-[13px] leading-[18px] text-foreground">
           {t("Documents")}
         </Text>
@@ -647,47 +707,54 @@ export default function ChatScreen() {
             ? t("{{count}} selected", { count: selectedDocIds.length })
             : t("All matching documents are used.")}
         </Body>
-        {visibleDocs.map((doc) => {
-          const selected = selectedDocIds.includes(doc.id);
-          return (
-            <Pressable
-              key={doc.id}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: selected }}
-              onPress={() =>
-                setSelectedDocIds((current) =>
-                  selected
-                    ? current.filter((id) => id !== doc.id)
-                    : [...current, doc.id],
-                )
-              }
-              className="min-h-[48px] flex-row items-center gap-item rounded-control border-hairline border-border bg-card px-[12px] active:bg-secondary"
-            >
-              <View
+        <View
+          className={cn("gap-stack", isTabletOrWide && "flex-row flex-wrap")}
+        >
+          {visibleDocs.map((doc) => {
+            const selected = selectedDocIds.includes(doc.id);
+            return (
+              <Pressable
+                key={doc.id}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: selected }}
+                onPress={() =>
+                  setSelectedDocIds((current) =>
+                    selected
+                      ? current.filter((id) => id !== doc.id)
+                      : [...current, doc.id],
+                  )
+                }
                 className={cn(
-                  "h-[22px] w-[22px] items-center justify-center rounded-[6px] border-hairline border-border",
-                  selected && "bg-primary",
+                  "min-h-[48px] flex-row items-center gap-item rounded-control border-hairline border-border bg-card px-[12px] active:bg-secondary",
+                  isTabletOrWide && "min-w-[240px] flex-1 basis-[47%]",
                 )}
               >
-                {selected ? (
-                  <Icon
-                    icon={icons.check}
-                    size={14}
-                    color={c.primaryForeground}
-                  />
-                ) : null}
-              </View>
-              <Text className="flex-1 font-body text-[14px] leading-[20px] text-foreground">
-                {doc.name}
-              </Text>
-              <Badge label={doc.status} />
-            </Pressable>
-          );
-        })}
+                <View
+                  className={cn(
+                    "h-[22px] w-[22px] items-center justify-center rounded-[6px] border-hairline border-border",
+                    selected && "bg-primary",
+                  )}
+                >
+                  {selected ? (
+                    <Icon
+                      icon={icons.check}
+                      size={14}
+                      color={c.primaryForeground}
+                    />
+                  ) : null}
+                </View>
+                <Text
+                  numberOfLines={1}
+                  className="flex-1 font-body text-[14px] leading-[20px] text-foreground"
+                >
+                  {doc.name}
+                </Text>
+                <Badge label={doc.status} />
+              </Pressable>
+            );
+          })}
+        </View>
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

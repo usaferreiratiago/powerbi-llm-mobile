@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -28,6 +28,7 @@ import {
 import { qk } from "@/lib/api";
 import { errorMessage, http, orgPath } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 interface FabricConfig {
   configured?: boolean;
@@ -155,8 +156,12 @@ export default function FabricScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canAdmin } = useOrg();
   const base = `${orgPath(orgId)}/fabric`;
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const configQueryKey = useMemo(
     () => qk.feature(orgId, "/fabric/config"),
@@ -378,82 +383,112 @@ export default function FabricScreen() {
           />
         ) : null}
 
-        {s ? (
-          <Card>
-            <View className="flex-row items-center justify-between gap-item">
-              <SectionTitle>{t("Connection status")}</SectionTitle>
-              <Badge
-                label={isConfigured ? t("Configured") : t("Not configured")}
-                tone={isConfigured ? "success" : "warning"}
-              />
+        <View
+          className={cn(
+            "w-full gap-item",
+            isWide ? "flex-row items-start" : "flex-col",
+          )}
+        >
+          {s ? (
+            <View className={cn(isWide ? "min-w-0 flex-1" : "w-full")}>
+              <Card>
+                <View className="flex-row flex-wrap items-center justify-between gap-item">
+                  <SectionTitle>{t("Connection status")}</SectionTitle>
+                  <Badge
+                    label={isConfigured ? t("Configured") : t("Not configured")}
+                    tone={isConfigured ? "success" : "warning"}
+                  />
+                </View>
+                <KeyValue label={t("Endpoint")} value={s.endpoint} mono />
+                <KeyValue
+                  label={t("Config source")}
+                  value={s.configSource ?? "—"}
+                />
+                <KeyValue
+                  label={t("Query tool")}
+                  value={s.queryTool ?? "—"}
+                  mono
+                />
+                <KeyValue
+                  label={t("Schema tool")}
+                  value={s.schemaTool ?? "—"}
+                  mono
+                />
+                <KeyValue
+                  label={t("Workspace ID")}
+                  value={s.pbiWorkspaceId ?? "—"}
+                  mono
+                />
+                <KeyValue
+                  label={t("Dataset ID")}
+                  value={s.pbiDatasetId ?? s.semanticModelId ?? "—"}
+                  mono
+                />
+                <KeyValue
+                  label={t("Semantic models")}
+                  value={s.semanticModelCount}
+                />
+                <KeyValue
+                  label={t("Service principal")}
+                  value={yes(s.hasServicePrincipal)}
+                />
+                <KeyValue
+                  label={t("Requires delegated user token")}
+                  value={yes(s.requiresDelegatedUserToken)}
+                />
+              </Card>
             </View>
-            <KeyValue label={t("Endpoint")} value={s.endpoint} mono />
-            <KeyValue
-              label={t("Config source")}
-              value={s.configSource ?? "—"}
-            />
-            <KeyValue label={t("Query tool")} value={s.queryTool ?? "—"} mono />
-            <KeyValue
-              label={t("Schema tool")}
-              value={s.schemaTool ?? "—"}
-              mono
-            />
-            <KeyValue
-              label={t("Workspace ID")}
-              value={s.pbiWorkspaceId ?? "—"}
-              mono
-            />
-            <KeyValue
-              label={t("Dataset ID")}
-              value={s.pbiDatasetId ?? s.semanticModelId ?? "—"}
-              mono
-            />
-            <KeyValue
-              label={t("Semantic models")}
-              value={s.semanticModelCount}
-            />
-            <KeyValue
-              label={t("Service principal")}
-              value={yes(s.hasServicePrincipal)}
-            />
-            <KeyValue
-              label={t("Requires delegated user token")}
-              value={yes(s.requiresDelegatedUserToken)}
-            />
-          </Card>
-        ) : null}
-
-        <Card>
-          <SectionTitle
-            detail={t("Sent with every MCP request from this screen.")}
-          >
-            {t("Request context")}
-          </SectionTitle>
-          <Field
-            label={t("Workspace ID")}
-            value={workspaceId}
-            onChangeText={setWorkspaceId}
-            mono
-            autoCorrect={false}
-            placeholder={config.data?.pbiWorkspaceId ?? ""}
-          />
-          <Field
-            label={t("Access token override")}
-            value={accessToken}
-            onChangeText={setAccessToken}
-            mono
-            secureTextEntry
-            autoCorrect={false}
-            hint={t("Optional. Used only for this session and never saved.")}
-          />
-          <Field
-            label={t("TMDL version")}
-            value={tmdlVersion}
-            onChangeText={setTmdlVersion}
-            mono
-            autoCorrect={false}
-          />
-        </Card>
+          ) : null}
+          {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+          <View className={cn(isWide ? "min-w-0 flex-1" : "w-full")}>
+            <Card>
+              <SectionTitle
+                detail={t("Sent with every MCP request from this screen.")}
+              >
+                {t("Request context")}
+              </SectionTitle>
+              <View
+                className={cn(
+                  "gap-item",
+                  isTabletOrWide
+                    ? "flex-row flex-wrap items-start"
+                    : "flex-col",
+                )}
+              >
+                <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                  <Field
+                    label={t("Workspace ID")}
+                    value={workspaceId}
+                    onChangeText={setWorkspaceId}
+                    mono
+                    autoCorrect={false}
+                    placeholder={config.data?.pbiWorkspaceId ?? ""}
+                  />
+                </View>
+                <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                  <Field
+                    label={t("TMDL version")}
+                    value={tmdlVersion}
+                    onChangeText={setTmdlVersion}
+                    mono
+                    autoCorrect={false}
+                  />
+                </View>
+              </View>
+              <Field
+                label={t("Access token override")}
+                value={accessToken}
+                onChangeText={setAccessToken}
+                mono
+                secureTextEntry
+                autoCorrect={false}
+                hint={t(
+                  "Optional. Used only for this session and never saved.",
+                )}
+              />
+            </Card>
+          </View>
+        </View>
 
         <Chips
           options={[
@@ -466,45 +501,62 @@ export default function FabricScreen() {
 
         {tab === "tools" ? (
           <Card>
-            <Btn
-              variant="secondary"
-              label={t("List tools")}
-              icon={icons.refresh}
-              loading={listTools.isPending}
-              onPress={() => listTools.mutate()}
-            />
+            <View className={cn(isTabletOrWide && "flex-row items-center")}>
+              <Btn
+                variant="secondary"
+                label={t("List tools")}
+                icon={icons.refresh}
+                loading={listTools.isPending}
+                onPress={() => listTools.mutate()}
+              />
+            </View>
             {tools && tools.length === 0 ? (
               <Body muted>{t("The server returned no tools.")}</Body>
             ) : null}
-            {(tools ?? []).map((tool) => (
-              <View
-                key={tool.name}
-                className="gap-inline rounded-control border-hairline border-border p-[12px]"
-              >
-                <Text className="font-mono text-[13px] leading-[18px] text-foreground">
-                  {tool.name}
-                </Text>
-                {tool.description ? (
-                  <Body muted>{tool.description}</Body>
-                ) : null}
-                <Btn
-                  small
-                  variant={
-                    selectedTool?.name === tool.name ? "primary" : "secondary"
-                  }
-                  label={t("Select")}
-                  onPress={() => {
-                    setSelectedTool(tool);
-                    setToolArgs("{}");
-                  }}
-                />
-              </View>
-            ))}
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide
+                  ? "flex-row flex-wrap items-stretch"
+                  : "flex-col",
+              )}
+            >
+              {(tools ?? []).map((tool) => (
+                <View
+                  key={tool.name}
+                  className={cn(
+                    "gap-inline rounded-control border-hairline border-border p-[12px]",
+                    isTabletOrWide && "min-w-[260px] flex-1 basis-[47%]",
+                  )}
+                >
+                  <Text
+                    numberOfLines={1}
+                    className="font-mono text-[13px] leading-[18px] text-foreground"
+                  >
+                    {tool.name}
+                  </Text>
+                  {tool.description ? (
+                    <Body muted>{tool.description}</Body>
+                  ) : null}
+                  <Btn
+                    small
+                    variant={
+                      selectedTool?.name === tool.name ? "primary" : "secondary"
+                    }
+                    label={t("Select")}
+                    onPress={() => {
+                      setSelectedTool(tool);
+                      setToolArgs("{}");
+                    }}
+                  />
+                </View>
+              ))}
+            </View>
             {selectedTool ? (
-              <>
+              <View className="gap-item">
                 <SectionTitle>{selectedTool.name}</SectionTitle>
                 {selectedTool.inputSchema ? (
-                  <CodeBlock maxHeight={160}>
+                  <CodeBlock maxHeight={180}>
                     {pretty(selectedTool.inputSchema)}
                   </CodeBlock>
                 ) : null}
@@ -516,13 +568,15 @@ export default function FabricScreen() {
                   mono
                   autoCorrect={false}
                 />
-                <Btn
-                  label={t("Call tool")}
-                  icon={icons.play}
-                  loading={callTool.isPending}
-                  onPress={() => runJsonAction(toolArgs, callTool.mutate)}
-                />
-              </>
+                <View className={cn(isTabletOrWide && "flex-row")}>
+                  <Btn
+                    label={t("Call tool")}
+                    icon={icons.play}
+                    loading={callTool.isPending}
+                    onPress={() => runJsonAction(toolArgs, callTool.mutate)}
+                  />
+                </View>
+              </View>
             ) : null}
           </Card>
         ) : (
@@ -542,13 +596,15 @@ export default function FabricScreen() {
               mono
               autoCorrect={false}
             />
-            <Btn
-              label={t("Send request")}
-              icon={icons.send}
-              loading={sendRpc.isPending}
-              disabled={!rpcMethod.trim()}
-              onPress={() => runJsonAction(rpcParams, sendRpc.mutate)}
-            />
+            <View className={cn(isTabletOrWide && "flex-row")}>
+              <Btn
+                label={t("Send request")}
+                icon={icons.send}
+                loading={sendRpc.isPending}
+                disabled={!rpcMethod.trim()}
+                onPress={() => runJsonAction(rpcParams, sendRpc.mutate)}
+              />
+            </View>
           </Card>
         )}
 
@@ -556,7 +612,7 @@ export default function FabricScreen() {
         {lastResponse ? (
           <Card>
             <SectionTitle>{t("Last response")}</SectionTitle>
-            <CodeBlock maxHeight={360}>{pretty(lastResponse)}</CodeBlock>
+            <CodeBlock maxHeight={420}>{pretty(lastResponse)}</CodeBlock>
           </Card>
         ) : null}
       </Screen>
@@ -566,47 +622,67 @@ export default function FabricScreen() {
         title={t("Fabric settings")}
         onClose={() => setSettingsOpen(false)}
         footer={
-          <Btn
-            label={t("Save")}
-            loading={saveConfig.isPending}
-            onPress={() => saveConfig.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={t("Save")}
+              loading={saveConfig.isPending}
+              onPress={() => saveConfig.mutate()}
+            />
+          </View>
         }
       >
         {saveConfig.error ? (
           <Banner tone="error">{errorMessage(saveConfig.error)}</Banner>
         ) : null}
-        {SETTINGS_FIELDS.map(({ key, label, secret }) => {
-          const hint =
-            key === "pbiClientSecret"
-              ? config.data?.pbiClientSecretHint
-              : key === "entraClientSecret"
-                ? config.data?.entraClientSecretHint
-                : null;
-          return (
-            <Field
-              key={key}
-              label={t(label)}
-              value={form.values[key] ?? ""}
-              onChangeText={form.set(key)}
-              mono
-              secureTextEntry={secret}
-              autoCorrect={false}
-              hint={
-                secret
-                  ? hint
-                    ? `${t("Saved")}: ${hint}. ${t("Leave blank to keep the saved secret.")}`
-                    : undefined
-                  : undefined
-              }
-            />
-          );
-        })}
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          {SETTINGS_FIELDS.map(({ key, label, secret }) => {
+            const hint =
+              key === "pbiClientSecret"
+                ? config.data?.pbiClientSecretHint
+                : key === "entraClientSecret"
+                  ? config.data?.entraClientSecretHint
+                  : null;
+            return (
+              <View
+                key={key}
+                className={cn(
+                  isTabletOrWide &&
+                    (key === "mcpEndpoint"
+                      ? "w-full"
+                      : "min-w-[220px] flex-1 basis-[47%]"),
+                )}
+              >
+                <Field
+                  label={t(label)}
+                  value={form.values[key] ?? ""}
+                  onChangeText={form.set(key)}
+                  mono
+                  secureTextEntry={secret}
+                  autoCorrect={false}
+                  hint={
+                    secret
+                      ? hint
+                        ? `${t("Saved")}: ${hint}. ${t("Leave blank to keep the saved secret.")}`
+                        : undefined
+                      : undefined
+                  }
+                />
+              </View>
+            );
+          })}
+        </View>
         <Toggle label={t("Active")} value={isActive} onChange={setIsActive} />
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

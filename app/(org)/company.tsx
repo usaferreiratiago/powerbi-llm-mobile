@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
@@ -22,6 +22,7 @@ import { qk } from "@/lib/api";
 import { pickImage } from "@/lib/files";
 import { errorMessage, http, orgPath } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 interface CompanyProfile {
   id: string | null;
@@ -82,7 +83,11 @@ export default function CompanyScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canAdmin } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const company = useOrgQuery<CompanyProfile>(orgId, "/company");
   const form = useForm(EMPTY);
@@ -206,127 +211,161 @@ export default function CompanyScreen() {
       ) : null}
       {displayError ? <Banner tone="error">{displayError}</Banner> : null}
 
-      <Card>
-        <SectionTitle>{t("Logo")}</SectionTitle>
-        <View className="flex-row items-center gap-inset">
-          {v.logoUrl && isValidLogoUri(v.logoUrl) ? (
-            <Image
-              source={{ uri: v.logoUrl }}
-              accessibilityLabel={t("Company logo")}
-              style={{ width: 72, height: 72, borderRadius: 12 }}
-              contentFit="contain"
-            />
-          ) : (
-            <View className="h-[72px] w-[72px] rounded-card bg-muted" />
-          )}
-          {canAdmin ? (
-            <View className="flex-1 gap-stack">
-              <Btn
-                small
-                variant="secondary"
-                label={t("Choose image")}
-                icon={icons.upload}
-                disabled={save.isPending}
-                onPress={() => void chooseLogo()}
-              />
-              {v.logoUrl ? (
-                <Btn
-                  small
-                  variant="ghost"
-                  label={t("Remove")}
-                  icon={icons.trash}
-                  disabled={save.isPending}
-                  onPress={() => {
-                    setValidationError(null);
-                    setField("logoUrl")("");
-                  }}
+      <View
+        className={cn(
+          "w-full gap-item",
+          isWide ? "flex-row items-start" : "flex-col",
+        )}
+      >
+        <View className={cn(isWide ? "w-[340px] shrink-0" : "w-full")}>
+          <Card>
+            <SectionTitle>{t("Logo")}</SectionTitle>
+            <View className="flex-row items-center gap-inset">
+              {v.logoUrl && isValidLogoUri(v.logoUrl) ? (
+                <Image
+                  source={{ uri: v.logoUrl }}
+                  accessibilityLabel={t("Company logo")}
+                  style={{ width: 72, height: 72, borderRadius: 12 }}
+                  contentFit="contain"
                 />
+              ) : (
+                <View className="h-[72px] w-[72px] rounded-card bg-muted" />
+              )}
+              {canAdmin ? (
+                <View className="flex-1 gap-stack">
+                  <Btn
+                    small
+                    variant="secondary"
+                    label={t("Choose image")}
+                    icon={icons.upload}
+                    disabled={save.isPending}
+                    onPress={() => void chooseLogo()}
+                  />
+                  {v.logoUrl ? (
+                    <Btn
+                      small
+                      variant="ghost"
+                      label={t("Remove")}
+                      icon={icons.trash}
+                      disabled={save.isPending}
+                      onPress={() => {
+                        setValidationError(null);
+                        setField("logoUrl")("");
+                      }}
+                    />
+                  ) : null}
+                </View>
               ) : null}
             </View>
-          ) : null}
+            {canAdmin ? (
+              <Field
+                label={t("Logo URL")}
+                value={v.logoUrl.startsWith("data:") ? "" : v.logoUrl}
+                onChangeText={(text) => {
+                  setValidationError(null);
+                  setField("logoUrl")(text);
+                }}
+                keyboardType="url"
+                autoCorrect={false}
+                placeholder="https://"
+              />
+            ) : null}
+          </Card>
         </View>
-        {canAdmin ? (
-          <Field
-            label={t("Logo URL")}
-            value={v.logoUrl.startsWith("data:") ? "" : v.logoUrl}
-            onChangeText={(text) => {
-              setValidationError(null);
-              setField("logoUrl")(text);
-            }}
-            keyboardType="url"
-            autoCorrect={false}
-            placeholder="https://"
-          />
-        ) : null}
-      </Card>
-
-      <Card>
-        <SectionTitle>{t("Profile")}</SectionTitle>
-        <Field
-          label={t("Name")}
-          value={v.name}
-          onChangeText={(text) => {
-            setValidationError(null);
-            setField("name")(text);
-          }}
-          editable={canAdmin}
-          autoCapitalize="words"
-        />
-        <Field
-          label={t("Legal name")}
-          value={v.legalName}
-          onChangeText={setField("legalName")}
-          editable={canAdmin}
-          autoCapitalize="words"
-        />
-        <Field
-          label={t("Website")}
-          value={v.website}
-          onChangeText={(text) => {
-            setValidationError(null);
-            setField("website")(text);
-          }}
-          editable={canAdmin}
-          keyboardType="url"
-          autoCorrect={false}
-          placeholder="https://"
-        />
-        <Field
-          label={t("Industry")}
-          value={v.industry}
-          onChangeText={setField("industry")}
-          editable={canAdmin}
-          autoCapitalize="sentences"
-        />
-        <Field
-          label={t("Tax ID")}
-          value={v.taxId}
-          onChangeText={setField("taxId")}
-          editable={canAdmin}
-          mono
-          autoCorrect={false}
-        />
-        <Field
-          label={t("Description")}
-          value={v.description}
-          onChangeText={setField("description")}
-          editable={canAdmin}
-          area
-          autoCapitalize="sentences"
-        />
-      </Card>
+        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+        <View className={cn(isWide ? "min-w-0 flex-1" : "w-full")}>
+          <Card>
+            <SectionTitle>{t("Profile")}</SectionTitle>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Name")}
+                  value={v.name}
+                  onChangeText={(text) => {
+                    setValidationError(null);
+                    setField("name")(text);
+                  }}
+                  editable={canAdmin}
+                  autoCapitalize="words"
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Legal name")}
+                  value={v.legalName}
+                  onChangeText={setField("legalName")}
+                  editable={canAdmin}
+                  autoCapitalize="words"
+                />
+              </View>
+            </View>
+            <View
+              className={cn(
+                "gap-item",
+                isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+              )}
+            >
+              <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+                <Field
+                  label={t("Website")}
+                  value={v.website}
+                  onChangeText={(text) => {
+                    setValidationError(null);
+                    setField("website")(text);
+                  }}
+                  editable={canAdmin}
+                  keyboardType="url"
+                  autoCorrect={false}
+                  placeholder="https://"
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+                <Field
+                  label={t("Industry")}
+                  value={v.industry}
+                  onChangeText={setField("industry")}
+                  editable={canAdmin}
+                  autoCapitalize="sentences"
+                />
+              </View>
+              <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+                <Field
+                  label={t("Tax ID")}
+                  value={v.taxId}
+                  onChangeText={setField("taxId")}
+                  editable={canAdmin}
+                  mono
+                  autoCorrect={false}
+                />
+              </View>
+            </View>
+            <Field
+              label={t("Description")}
+              value={v.description}
+              onChangeText={setField("description")}
+              editable={canAdmin}
+              area
+              autoCapitalize="sentences"
+            />
+          </Card>
+        </View>
+      </View>
 
       {canAdmin ? (
-        <Btn
-          label={t("Save")}
-          loading={save.isPending}
-          disabled={!v.name.trim()}
-          onPress={() => save.mutate()}
-        />
+        <View className={cn(isTabletOrWide && "flex-row justify-end")}>
+          <Btn
+            label={t("Save")}
+            loading={save.isPending}
+            disabled={!v.name.trim()}
+            onPress={() => save.mutate()}
+          />
+        </View>
       ) : null}
     </Screen>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }
