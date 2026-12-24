@@ -807,5 +807,8 @@
     "archived": "Archiviert",
     "archivedHint": "Nicht mehr in Verwendung"
   },
-  "Search by name, email or role": "Nach Name, E-Mail oder Rolle suchen"
+  "Search by name, email or role": "Nach Name, E-Mail oder Rolle suchen",
+  "Search questions, categories or tags": "Fragen, Kategorien oder Tags suchen",
+  "Fabric layout generated": "Fabric-Layout erstellt",
+  "Dashboard Default View": "Standardansicht des Dashboards"
 }

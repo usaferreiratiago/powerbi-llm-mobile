@@ -813,5 +813,8 @@
     "archived": "Arquivado",
     "archivedHint": "Não está mais em uso"
   },
-  "Search by name, email or role": "Buscar por nome, e-mail ou função"
+  "Search by name, email or role": "Buscar por nome, e-mail ou função",
+  "Search questions, categories or tags": "Pesquisar perguntas, categorias ou tags",
+  "Fabric layout generated": "Layout do Fabric gerado",
+  "Dashboard Default View": "Visualização padrão do painel"
 }

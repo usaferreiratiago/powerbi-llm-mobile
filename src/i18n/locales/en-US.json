@@ -813,5 +813,8 @@
     "archived": "Archived",
     "archivedHint": "No longer in use"
   },
-  "Search by name, email or role": "Search by name, email or role"
+  "Search by name, email or role": "Search by name, email or role",
+  "Search questions, categories or tags": "Search questions, categories or tags",
+  "Fabric layout generated": "Fabric layout generated",
+  "Dashboard Default View": "Dashboard Default View"
 }

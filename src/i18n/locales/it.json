@@ -812,5 +812,8 @@
     "archived": "Archiviato",
     "archivedHint": "Non più in uso"
   },
-  "Search by name, email or role": "Cerca per nome, email o ruolo"
+  "Search by name, email or role": "Cerca per nome, email o ruolo",
+  "Search questions, categories or tags": "Cerca domande, categorie o tag",
+  "Fabric layout generated": "Layout di Fabric generato",
+  "Dashboard Default View": "Visualizzazione predefinita della dashboard"
 }

@@ -808,5 +808,8 @@
     "archived": "Archivé",
     "archivedHint": "N'est plus utilisé"
   },
-  "Search by name, email or role": "Rechercher par nom, adresse e-mail ou rôle"
+  "Search by name, email or role": "Rechercher par nom, adresse e-mail ou rôle",
+  "Search questions, categories or tags": "Rechercher des questions, des catégories ou des étiquettes",
+  "Fabric layout generated": "Disposition Fabric générée",
+  "Dashboard Default View": "Vue par défaut du tableau de bord"
 }
