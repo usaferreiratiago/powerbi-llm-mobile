@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -27,6 +27,7 @@ import {
 import { qk } from "@/lib/api";
 import { asList, enc, errorMessage, http, orgPath } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 type AiProvider = "CLAUDE" | "GEMINI" | "OPENAI" | "DEEPSEEK";
 
@@ -197,8 +198,12 @@ export default function AiScreen() {
   const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canAdmin } = useOrg();
   const base = `${orgPath(orgId)}/ai`;
+
+  const isWide = width >= 960;
+  const isTabletOrWide = width >= 640;
 
   const providers = useOrgQuery<ProviderCatalogItem[]>(orgId, "/ai/providers", {
     select: (raw) => asList<ProviderCatalogItem>(raw),
@@ -314,7 +319,9 @@ export default function AiScreen() {
     provider === "GEMINI"
       ? normalizeGeminiModel(v.model.trim())
       : v.model.trim();
-
+  {
+    /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+  }
   const save = useMutation({
     mutationFn: () =>
       http<AiProviderConfig>("PUT", `${base}/config`, {
@@ -428,176 +435,202 @@ export default function AiScreen() {
       />
 
       {catalog ? (
-        <>
-          <Card>
-            <View className="flex-row items-center justify-between gap-item">
-              <SectionTitle>{catalog.name}</SectionTitle>
-              <Badge
-                label={
-                  config?.id
-                    ? config.isActive
-                      ? t("Active")
-                      : t("Inactive")
-                    : t("Not configured")
+        <View
+          className={cn(
+            "w-full gap-item",
+            isWide ? "flex-row items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isWide ? "min-w-0 flex-[1.35]" : "w-full")}>
+            <Card>
+              <View className="flex-row flex-wrap items-center justify-between gap-item">
+                <SectionTitle>{catalog.name}</SectionTitle>
+                <Badge
+                  label={
+                    config?.id
+                      ? config.isActive
+                        ? t("Active")
+                        : t("Inactive")
+                      : t("Not configured")
+                  }
+                  tone={config?.id && config.isActive ? "success" : "neutral"}
+                />
+              </View>
+              <KeyValue
+                label={t("API key")}
+                value={
+                  config?.maskedApiKey ??
+                  (config?.hasApiKey || config?.usingEnvFallback
+                    ? t("Using server environment key")
+                    : t("Not set"))
                 }
-                tone={config?.id && config.isActive ? "success" : "neutral"}
-              />
-            </View>
-            <KeyValue
-              label={t("API key")}
-              value={
-                config?.maskedApiKey ??
-                (config?.hasApiKey || config?.usingEnvFallback
-                  ? t("Using server environment key")
-                  : t("Not set"))
-              }
-              mono
-            />
-            {!canAdmin ? (
-              <Banner tone="info">
-                {t("Only admins and owners can change AI settings.")}
-              </Banner>
-            ) : null}
-            {save.error ? (
-              <Banner tone="error">{errorMessage(save.error)}</Banner>
-            ) : null}
-            {modelOptions.length && isModelInOptions ? (
-              <SelectField
-                label={t("Model")}
-                options={modelOptions}
-                value={v.model}
-                onChange={form.set("model")}
-                placeholder={v.model || t("Select a model")}
-              />
-            ) : (
-              <Field
-                label={t("Model")}
-                value={v.model}
-                onChangeText={form.set("model")}
                 mono
+              />
+              {!canAdmin ? (
+                <Banner tone="info">
+                  {t("Only admins and owners can change AI settings.")}
+                </Banner>
+              ) : null}
+              {save.error ? (
+                <Banner tone="error">{errorMessage(save.error)}</Banner>
+              ) : null}
+
+              <View
+                className={cn(
+                  "gap-item",
+                  isTabletOrWide ? "flex-row items-start" : "flex-col",
+                )}
+              >
+                <View className={cn(isTabletOrWide && "min-w-0 flex-1")}>
+                  {modelOptions.length && isModelInOptions ? (
+                    <SelectField
+                      label={t("Model")}
+                      options={modelOptions}
+                      value={v.model}
+                      onChange={form.set("model")}
+                      placeholder={v.model || t("Select a model")}
+                    />
+                  ) : (
+                    <Field
+                      label={t("Model")}
+                      value={v.model}
+                      onChangeText={form.set("model")}
+                      mono
+                      editable={canAdmin}
+                    />
+                  )}
+                </View>
+                <View className={cn(isTabletOrWide && "min-w-0 flex-1")}>
+                  <Field
+                    label={t("API key")}
+                    value={v.apiKey}
+                    onChangeText={form.set("apiKey")}
+                    secureTextEntry
+                    mono
+                    editable={canAdmin}
+                    autoCorrect={false}
+                    hint={
+                      config?.hasSavedApiKey
+                        ? t("Leave blank to keep the saved key.")
+                        : undefined
+                    }
+                  />
+                </View>
+              </View>
+
+              <Field
+                label={t("Base URL")}
+                value={v.baseUrl}
+                onChangeText={form.set("baseUrl")}
+                mono
+                keyboardType="url"
                 editable={canAdmin}
               />
-            )}
-            <Field
-              label={t("API key")}
-              value={v.apiKey}
-              onChangeText={form.set("apiKey")}
-              secureTextEntry
-              mono
-              editable={canAdmin}
-              autoCorrect={false}
-              hint={
-                config?.hasSavedApiKey
-                  ? t("Leave blank to keep the saved key.")
-                  : undefined
-              }
-            />
-            <Field
-              label={t("Base URL")}
-              value={v.baseUrl}
-              onChangeText={form.set("baseUrl")}
-              mono
-              keyboardType="url"
-              editable={canAdmin}
-            />
-            <Field
-              label={t("System prompt")}
-              value={v.systemPrompt}
-              onChangeText={form.set("systemPrompt")}
-              area
-              editable={canAdmin}
-              autoCapitalize="sentences"
-            />
-            <View className="flex-row gap-item">
-              <View className="flex-1">
-                <Field
-                  label={t("Temperature")}
-                  value={v.temperature}
-                  onChangeText={form.set("temperature")}
-                  keyboardType="decimal-pad"
-                  editable={canAdmin}
-                />
-              </View>
-              <View className="flex-1">
-                <Field
-                  label={t("Max tokens")}
-                  value={v.maxTokens}
-                  onChangeText={form.set("maxTokens")}
-                  keyboardType="number-pad"
-                  editable={canAdmin}
-                />
-              </View>
-            </View>
-            {!numbersValid ? (
-              <Body muted>
-                {t(
-                  "Temperature must be between 0 and 2, and max tokens a whole number between 1 and 128000.",
-                )}
-              </Body>
-            ) : null}
-            <Toggle
-              label={t("Active")}
-              value={isActive}
-              onChange={setIsActive}
-              disabled={!canAdmin}
-            />
-            {canAdmin ? (
-              <View className="gap-stack">
-                <Btn
-                  label={t("Save")}
-                  loading={save.isPending}
-                  disabled={!resolvedSaveModel || !numbersValid}
-                  onPress={() => save.mutate()}
-                />
-                {config?.id ? (
-                  <Btn
-                    variant="ghost"
-                    label={t("Remove configuration")}
-                    icon={icons.trash}
-                    loading={remove.isPending}
-                    onPress={() => void askRemove()}
+              <Field
+                label={t("System prompt")}
+                value={v.systemPrompt}
+                onChangeText={form.set("systemPrompt")}
+                area
+                editable={canAdmin}
+                autoCapitalize="sentences"
+              />
+              <View className="flex-row flex-wrap gap-item">
+                <View className="min-w-[140px] flex-1">
+                  <Field
+                    label={t("Temperature")}
+                    value={v.temperature}
+                    onChangeText={form.set("temperature")}
+                    keyboardType="decimal-pad"
+                    editable={canAdmin}
                   />
-                ) : null}
+                </View>
+                <View className="min-w-[140px] flex-1">
+                  <Field
+                    label={t("Max tokens")}
+                    value={v.maxTokens}
+                    onChangeText={form.set("maxTokens")}
+                    keyboardType="number-pad"
+                    editable={canAdmin}
+                  />
+                </View>
               </View>
-            ) : null}
-          </Card>
+              {!numbersValid ? (
+                <Body muted>
+                  {t(
+                    "Temperature must be between 0 and 2, and max tokens a whole number between 1 and 128000.",
+                  )}
+                </Body>
+              ) : null}
+              <Toggle
+                label={t("Active")}
+                value={isActive}
+                onChange={setIsActive}
+                disabled={!canAdmin}
+              />
+              {canAdmin ? (
+                <View
+                  className={cn(
+                    "gap-stack",
+                    isTabletOrWide ? "flex-row flex-wrap items-center" : "",
+                  )}
+                >
+                  <View className={cn(isTabletOrWide && "flex-1")}>
+                    <Btn
+                      label={t("Save")}
+                      loading={save.isPending}
+                      disabled={!resolvedSaveModel || !numbersValid}
+                      onPress={() => save.mutate()}
+                    />
+                  </View>
+                  {config?.id ? (
+                    <Btn
+                      variant="ghost"
+                      label={t("Remove configuration")}
+                      icon={icons.trash}
+                      loading={remove.isPending}
+                      onPress={() => void askRemove()}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+            </Card>
+          </View>
 
-          <Card>
-            <SectionTitle
-              detail={t("Send a prompt to check the provider responds.")}
-            >
-              {t("Test prompt")}
-            </SectionTitle>
-            <Field
-              label={t("Prompt")}
-              value={prompt}
-              onChangeText={setPrompt}
-              area
-              autoCapitalize="sentences"
-            />
-            {generate.error ? (
-              <Banner tone="error">{errorMessage(generate.error)}</Banner>
-            ) : null}
-            <Btn
-              variant="secondary"
-              label={t("Generate")}
-              icon={icons.sparkles}
-              loading={generate.isPending}
-              disabled={!prompt.trim()}
-              onPress={() => generate.mutate()}
-            />
-            {output ? (
-              <View className="gap-stack">
-                <Badge label={output.model} />
-                <Body>{output.text}</Body>
-              </View>
-            ) : null}
-          </Card>
-        </>
+          <View className={cn(isWide ? "min-w-0 flex-1" : "w-full")}>
+            <Card>
+              <SectionTitle
+                detail={t("Send a prompt to check the provider responds.")}
+              >
+                {t("Test prompt")}
+              </SectionTitle>
+              <Field
+                label={t("Prompt")}
+                value={prompt}
+                onChangeText={setPrompt}
+                area
+                autoCapitalize="sentences"
+              />
+              {generate.error ? (
+                <Banner tone="error">{errorMessage(generate.error)}</Banner>
+              ) : null}
+              <Btn
+                variant="secondary"
+                label={t("Generate")}
+                icon={icons.sparkles}
+                loading={generate.isPending}
+                disabled={!prompt.trim()}
+                onPress={() => generate.mutate()}
+              />
+              {output ? (
+                <View className="gap-stack">
+                  <Badge label={output.model} />
+                  <Body>{output.text}</Body>
+                </View>
+              ) : null}
+            </Card>
+          </View>
+        </View>
       ) : null}
     </Screen>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

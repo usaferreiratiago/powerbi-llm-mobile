@@ -15,13 +15,13 @@ import { useFonts } from "expo-font";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { colorScheme } from "nativewind";
-import { useEffect, useLayoutEffect, useState } from "react";
-import { Platform } from "react-native";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { Platform, useWindowDimensions } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import "../global.css";
 
-import i18n, { initializeI18n } from "@/src/i18n";
+import { initializeI18n } from "@/src/i18n";
 import { LovablePreviewErrorReporter } from "../components/lovable-preview-error-reporter";
 import {
   isEmbeddedWeb,
@@ -48,6 +48,7 @@ const queryClient = new QueryClient({
 declare const document: {
   documentElement: {
     classList: { toggle(token: string, force?: boolean): void };
+    dataset?: Record<string, string>;
   };
 };
 
@@ -86,9 +87,20 @@ export const unstable_settings = {
   },
 };
 
+type DeviceClass = "phone" | "tablet" | "desktop";
+
+function getDeviceClass(width: number): DeviceClass {
+  if (width >= 900) return "desktop";
+  if (width >= 640) return "tablet";
+  return "phone";
+}
+
 export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
+  const { width, height } = useWindowDimensions();
+  const deviceClass = useMemo(() => getDeviceClass(width), [width]);
+
   const [fontsLoaded, fontError] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
@@ -107,15 +119,12 @@ export default function RootLayout() {
 
     initializeI18n()
       .then(() => {
-        console.log("🌐 Language initialized:", i18n.language);
-
         if (mounted) {
           setLanguageReady(true);
         }
       })
       .catch((error) => {
-        console.error("❌ i18n initialization failed:", error);
-
+        console.error("i18n initialization failed:", error);
         if (mounted) {
           setLanguageReady(true);
         }
@@ -133,12 +142,34 @@ export default function RootLayout() {
       userInterfaceStyle === "automatic" ? "system" : userInterfaceStyle,
     );
   }, []);
-
+  {
+    /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+  }
   useLayoutEffect(() => {
     // NativeWind's web store follows the OS while unpinned but only toggles <html>'s `dark` class from set().
     if (Platform.OS !== "web") return;
     document.documentElement.classList.toggle("dark", scheme === "dark");
-  }, [scheme]);
+    if (document.documentElement.dataset) {
+      document.documentElement.dataset.deviceClass = deviceClass;
+    }
+  }, [scheme, deviceClass]);
+
+  const stackScreenOptions = useMemo(
+    () => ({
+      headerShown: false,
+      ...platformStackOptions,
+      // On tablets and desktop/web, fade avoids cramped phone-width slide transitions.
+      animation:
+        deviceClass === "phone"
+          ? platformStackOptions.animation
+          : ("fade" as const),
+      contentStyle: {
+        flex: 1,
+        minHeight: Platform.OS === "web" ? height : undefined,
+      },
+    }),
+    [deviceClass, height],
+  );
 
   // A few milliseconds on Android and web, while storage answers which screens have had their entrance.
   if (
@@ -146,12 +177,18 @@ export default function RootLayout() {
     !(fontsLoaded || fontError) ||
     !sessionReady ||
     !languageReady
-  )
+  ) {
     return null;
+  }
 
   return (
     // Native gesture components need this root, and Expo Router does not provide it.
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView
+      style={{
+        flex: 1,
+        minHeight: Platform.OS === "web" ? height : undefined,
+      }}
+    >
       <SafeAreaProvider>
         <LovablePreviewErrorReporter>
           <LovablePreviewSafeArea>
@@ -163,12 +200,7 @@ export default function RootLayout() {
                   <OSBridge />
                   <StatusBar style="auto" />
                   <ExpandHost>
-                    <Stack
-                      screenOptions={{
-                        headerShown: false,
-                        ...platformStackOptions,
-                      }}
-                    />
+                    <Stack screenOptions={stackScreenOptions} />
                   </ExpandHost>
                   <ToastHost />
                   <ConfirmHost />

@@ -2,7 +2,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -28,6 +28,7 @@ import {
 import { qk } from "@/lib/api";
 import { asList, enc, errorMessage, http, orgPath } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 type CloudProvider = "AZURE" | "AWS" | "GCP";
 
@@ -145,8 +146,12 @@ export default function AppRegistrationScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const { width } = useWindowDimensions();
   const { orgId, canAdmin } = useOrg();
   const base = `${orgPath(orgId)}/app-registrations`;
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
 
   const registrations = useOrgQuery<Registration[]>(
     orgId,
@@ -258,6 +263,89 @@ export default function AppRegistrationScreen() {
     setOpen(true);
   };
 
+  const providerFields = PROVIDER_FIELDS[cloudProvider];
+  const items = registrations.data ?? [];
+
+  const renderCard = (item: Registration) => {
+    const result = results[item.id];
+    return (
+      <Card>
+        <View className="flex-row items-start gap-item">
+          <View className="min-w-0 flex-1">
+            <Text
+              numberOfLines={1}
+              className="font-body-semibold text-[16px] leading-[22px] text-foreground"
+            >
+              {item.displayName}
+            </Text>
+            <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
+              {item.cloudProvider} · {item.environment}
+            </Text>
+          </View>
+          <StatusBadge
+            status={item.isActive ? "ACTIVE" : "INACTIVE"}
+            label={item.isActive ? t("Active") : t("Inactive")}
+          />
+        </View>
+        {item.lastTestStatus ? (
+          <KeyValue
+            label={t("Last test")}
+            value={<StatusBadge status={item.lastTestStatus} />}
+          />
+        ) : null}
+        {item.lastValidatedAt ? (
+          <KeyValue
+            label={t("Last validated")}
+            value={formatDate(item.lastValidatedAt, i18n.language)}
+          />
+        ) : null}
+        {item.clientSecretHint ? (
+          <KeyValue
+            label={t("Client secret")}
+            value={item.clientSecretHint}
+            mono
+          />
+        ) : null}
+        {result ? (
+          <Banner tone={result.healthy ? "success" : "error"}>
+            {[result.status, ...(result.issues ?? [])].join("\n")}
+          </Banner>
+        ) : null}
+        <View className="flex-row flex-wrap gap-stack">
+          <Btn
+            small
+            variant="secondary"
+            label={t("Test")}
+            icon={icons.play}
+            loading={test.isPending && test.variables?.id === item.id}
+            onPress={() => test.mutate(item)}
+          />
+          {canAdmin ? (
+            <Btn
+              small
+              variant="secondary"
+              label={t("Edit")}
+              icon={icons.edit}
+              onPress={() => startEdit(item)}
+            />
+          ) : null}
+          {canAdmin ? (
+            <Btn
+              small
+              variant="ghost"
+              label={t("Delete")}
+              icon={icons.trash}
+              loading={remove.isPending && remove.variables?.id === item.id}
+              onPress={() => void askRemove(item)}
+            />
+          ) : null}
+        </View>
+      </Card>
+    );
+  };
+  {
+    /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+  }
   return (
     <>
       <Screen<Registration>
@@ -278,88 +366,48 @@ export default function AppRegistrationScreen() {
         }
         refreshing={registrations.isRefetching}
         onRefresh={() => void registrations.refetch()}
-        list={{
-          data: registrations.data ?? [],
-          keyExtractor: (item) => item.id,
-          renderItem: (item) => {
-            const result = results[item.id];
-            return (
-              <Card>
-                <View className="flex-row items-start gap-item">
-                  <View className="flex-1">
-                    <Text className="font-body-semibold text-[16px] leading-[22px] text-foreground">
-                      {item.displayName}
-                    </Text>
-                    <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
-                      {item.cloudProvider} · {item.environment}
-                    </Text>
-                  </View>
-                  <StatusBadge
-                    status={item.isActive ? "ACTIVE" : "INACTIVE"}
-                    label={item.isActive ? t("Active") : t("Inactive")}
+        list={
+          isWide
+            ? undefined
+            : {
+                data: items,
+                keyExtractor: (item) => item.id,
+                renderItem: renderCard,
+                empty: registrations.isLoading ? (
+                  <SkeletonRows />
+                ) : registrations.error ? undefined : (
+                  <EmptyState
+                    icon={icons.key}
+                    title={t("No app registrations")}
+                    hint={t(
+                      "Add the Azure, AWS or GCP application your organization signs in with.",
+                    )}
+                    action={
+                      canAdmin ? (
+                        <Btn
+                          label={t("New registration")}
+                          icon={icons.plus}
+                          onPress={startCreate}
+                        />
+                      ) : undefined
+                    }
                   />
-                </View>
-                {item.lastTestStatus ? (
-                  <KeyValue
-                    label={t("Last test")}
-                    value={<StatusBadge status={item.lastTestStatus} />}
-                  />
-                ) : null}
-                {item.lastValidatedAt ? (
-                  <KeyValue
-                    label={t("Last validated")}
-                    value={formatDate(item.lastValidatedAt, i18n.language)}
-                  />
-                ) : null}
-                {item.clientSecretHint ? (
-                  <KeyValue
-                    label={t("Client secret")}
-                    value={item.clientSecretHint}
-                    mono
-                  />
-                ) : null}
-                {result ? (
-                  <Banner tone={result.healthy ? "success" : "error"}>
-                    {[result.status, ...(result.issues ?? [])].join("\n")}
-                  </Banner>
-                ) : null}
-                <View className="flex-row flex-wrap gap-stack">
-                  <Btn
-                    small
-                    variant="secondary"
-                    label={t("Test")}
-                    icon={icons.play}
-                    loading={test.isPending && test.variables?.id === item.id}
-                    onPress={() => test.mutate(item)}
-                  />
-                  {canAdmin ? (
-                    <Btn
-                      small
-                      variant="secondary"
-                      label={t("Edit")}
-                      icon={icons.edit}
-                      onPress={() => startEdit(item)}
-                    />
-                  ) : null}
-                  {canAdmin ? (
-                    <Btn
-                      small
-                      variant="ghost"
-                      label={t("Delete")}
-                      icon={icons.trash}
-                      loading={
-                        remove.isPending && remove.variables?.id === item.id
-                      }
-                      onPress={() => void askRemove(item)}
-                    />
-                  ) : null}
-                </View>
-              </Card>
-            );
-          },
-          empty: registrations.isLoading ? (
+                ),
+              }
+        }
+      >
+        {registrations.error ? (
+          <ErrorBox
+            message={errorMessage(registrations.error)}
+            retryLabel={t("Retry")}
+            onRetry={() => void registrations.refetch()}
+          />
+        ) : null}
+
+        {isWide ? (
+          registrations.isLoading ? (
             <SkeletonRows />
-          ) : registrations.error ? undefined : (
+          ) : registrations.error ? null : items.length === 0 ? (
             <EmptyState
               icon={icons.key}
               title={t("No app registrations")}
@@ -376,15 +424,18 @@ export default function AppRegistrationScreen() {
                 ) : undefined
               }
             />
-          ),
-        }}
-      >
-        {registrations.error ? (
-          <ErrorBox
-            message={errorMessage(registrations.error)}
-            retryLabel={t("Retry")}
-            onRetry={() => void registrations.refetch()}
-          />
+          ) : (
+            <View className="flex-row flex-wrap gap-item">
+              {items.map((item) => (
+                <View
+                  key={item.id}
+                  className="min-w-[360px] flex-1 basis-[48%]"
+                >
+                  {renderCard(item)}
+                </View>
+              ))}
+            </View>
+          )
         ) : null}
       </Screen>
 
@@ -393,12 +444,19 @@ export default function AppRegistrationScreen() {
         title={editing ? t("Edit registration") : t("New registration")}
         onClose={() => setOpen(false)}
         footer={
-          <Btn
-            label={t("Save")}
-            loading={save.isPending}
-            disabled={!v.displayName.trim()}
-            onPress={() => save.mutate()}
-          />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row justify-end",
+            )}
+          >
+            <Btn
+              label={t("Save")}
+              loading={save.isPending}
+              disabled={!v.displayName.trim()}
+              onPress={() => save.mutate()}
+            />
+          </View>
         }
       >
         {save.error ? (
@@ -418,49 +476,82 @@ export default function AppRegistrationScreen() {
           value={cloudProvider}
           onChange={(next) => setCloudProvider(next as CloudProvider)}
         />
-        <Field
-          label={t("Display name")}
-          value={v.displayName}
-          onChangeText={form.set("displayName")}
-          autoCapitalize="words"
-        />
-        <Field
-          label={t("Environment")}
-          value={v.environment}
-          onChangeText={form.set("environment")}
-          mono
-          autoCapitalize="characters"
-        />
-        {PROVIDER_FIELDS[cloudProvider].map(({ key, label }) => (
-          <Field
-            key={key}
-            label={t(label)}
-            value={v[key]}
-            onChangeText={form.set(key)}
-            mono
-            autoCorrect={false}
-          />
-        ))}
-        <Field
-          label={t("Client secret")}
-          value={v.clientSecret}
-          onChangeText={form.set("clientSecret")}
-          secureTextEntry
-          mono
-          autoCorrect={false}
-          hint={
-            editing?.hasClientSecret
-              ? t("Leave blank to keep the saved secret.")
-              : undefined
-          }
-        />
-        <Field
-          label={t("Scopes")}
-          value={v.scopes}
-          onChangeText={form.set("scopes")}
-          mono
-          hint={t("Comma-separated")}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Display name")}
+              value={v.displayName}
+              onChangeText={form.set("displayName")}
+              autoCapitalize="words"
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[180px] flex-1")}>
+            <Field
+              label={t("Environment")}
+              value={v.environment}
+              onChangeText={form.set("environment")}
+              mono
+              autoCapitalize="characters"
+            />
+          </View>
+        </View>
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          {providerFields.map(({ key, label }) => (
+            <View
+              key={key}
+              className={cn(isTabletOrWide && "min-w-[220px] flex-1")}
+            >
+              <Field
+                label={t(label)}
+                value={v[key]}
+                onChangeText={form.set(key)}
+                mono
+                autoCorrect={false}
+              />
+            </View>
+          ))}
+        </View>
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Client secret")}
+              value={v.clientSecret}
+              onChangeText={form.set("clientSecret")}
+              secureTextEntry
+              mono
+              autoCorrect={false}
+              hint={
+                editing?.hasClientSecret
+                  ? t("Leave blank to keep the saved secret.")
+                  : undefined
+              }
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
+            <Field
+              label={t("Scopes")}
+              value={v.scopes}
+              onChangeText={form.set("scopes")}
+              mono
+              hint={t("Comma-separated")}
+            />
+          </View>
+        </View>
         <Toggle label={t("Active")} value={isActive} onChange={setIsActive} />
         <Body muted>
           {t("Secrets are sent to your server and never stored on this phone.")}
@@ -468,7 +559,4 @@ export default function AppRegistrationScreen() {
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }

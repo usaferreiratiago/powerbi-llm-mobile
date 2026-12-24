@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Redirect } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Text, View } from "react-native";
+import { Platform, Text, useWindowDimensions, View } from "react-native";
 
 import {
   Banner,
@@ -25,6 +25,7 @@ import {
 import { qk } from "@/lib/api";
 import { errorMessage, http, orgPath } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { cn } from "@/lib/utils";
 
 interface AuditLogEntry {
   id: string;
@@ -110,7 +111,12 @@ function sanitizeFilters(values: FilterValues): FilterValues {
 
 export default function AuditScreen() {
   const { t, i18n } = useTranslation();
+  const { width } = useWindowDimensions();
   const { orgId, canAdmin, role } = useOrg();
+
+  const isTabletOrWide = width >= 640;
+  const isWide = width >= 960;
+
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterError, setFilterError] = useState<string | null>(null);
@@ -206,6 +212,57 @@ export default function AuditScreen() {
   const dateKeyboardType =
     Platform.OS === "ios" ? "numbers-and-punctuation" : "default";
 
+  const renderEntryCard = (entry: AuditLogEntry) => (
+    <Card>
+      <View className="flex-row flex-wrap items-start justify-between gap-item">
+        <Text
+          numberOfLines={1}
+          className="min-w-[160px] flex-1 font-mono text-[13px] leading-[18px] text-foreground"
+        >
+          {entry.action}
+        </Text>
+        <Text className="font-body text-[12px] leading-[18px] text-muted-foreground">
+          {formatDate(entry.createdAt, i18n.language)}
+        </Text>
+      </View>
+      <KeyValue label={t("Entity")} value={entry.entity} />
+      {entry.entityId ? (
+        <KeyValue label={t("Entity ID")} value={entry.entityId} mono />
+      ) : null}
+      {entry.actorId ? (
+        <KeyValue label={t("Actor")} value={entry.actorId} mono />
+      ) : null}
+      {entry.metadata &&
+      typeof entry.metadata === "object" &&
+      Object.keys(entry.metadata as Record<string, unknown>).length > 0 ? (
+        <CodeBlock maxHeight={140}>{pretty(entry.metadata)}</CodeBlock>
+      ) : null}
+    </Card>
+  );
+
+  const paginationBar =
+    totalPages > 1 ? (
+      <View className="flex-row items-center justify-between gap-item">
+        <Btn
+          small
+          variant="secondary"
+          label={t("Previous")}
+          disabled={page <= 1 || query.isFetching}
+          onPress={() => setPage((p) => Math.max(1, p - 1))}
+        />
+        <Body muted>
+          {t("Page")} {page} / {totalPages}
+        </Body>
+        <Btn
+          small
+          variant="secondary"
+          label={t("Next")}
+          disabled={page >= totalPages || query.isFetching}
+          onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
+        />
+      </View>
+    ) : null;
+
   return (
     <>
       <Screen<AuditLogEntry>
@@ -224,37 +281,63 @@ export default function AuditScreen() {
         ]}
         refreshing={query.isRefetching}
         onRefresh={() => void query.refetch()}
-        list={{
-          data: items,
-          keyExtractor: (entry) => entry.id,
-          renderItem: (entry) => (
-            <Card>
-              <View className="flex-row items-start gap-item">
-                <Text className="flex-1 font-mono text-[13px] leading-[18px] text-foreground">
-                  {entry.action}
-                </Text>
-                <Text className="font-body text-[12px] leading-[18px] text-muted-foreground">
-                  {formatDate(entry.createdAt, i18n.language)}
-                </Text>
-              </View>
-              <KeyValue label={t("Entity")} value={entry.entity} />
-              {entry.entityId ? (
-                <KeyValue label={t("Entity ID")} value={entry.entityId} mono />
-              ) : null}
-              {entry.actorId ? (
-                <KeyValue label={t("Actor")} value={entry.actorId} mono />
-              ) : null}
-              {entry.metadata &&
-              typeof entry.metadata === "object" &&
-              Object.keys(entry.metadata as Record<string, unknown>).length >
-                0 ? (
-                <CodeBlock maxHeight={140}>{pretty(entry.metadata)}</CodeBlock>
-              ) : null}
-            </Card>
-          ),
-          empty: query.isLoading ? (
+        list={
+          isWide
+            ? undefined
+            : {
+                data: items,
+                keyExtractor: (entry) => entry.id,
+                renderItem: renderEntryCard,
+                empty: query.isLoading ? (
+                  <SkeletonRows />
+                ) : query.error ? undefined : (
+                  <EmptyState
+                    icon={icons.history}
+                    title={
+                      activeFilters
+                        ? t("No matching audit entries")
+                        : t("No audit entries")
+                    }
+                    hint={
+                      activeFilters
+                        ? t("Try adjusting or clearing your active filters.")
+                        : t("Changes will appear here as your team works.")
+                    }
+                    action={
+                      activeFilters ? (
+                        <Btn
+                          variant="secondary"
+                          label={t("Clear filters")}
+                          onPress={clearFilters}
+                        />
+                      ) : undefined
+                    }
+                  />
+                ),
+                footer: paginationBar ?? undefined,
+              }
+        }
+      >
+        {query.error ? (
+          <ErrorBox
+            message={errorMessage(query.error)}
+            retryLabel={t("Retry")}
+            onRetry={() => void query.refetch()}
+          />
+        ) : null}
+        {query.data ? (
+          <Body muted>
+            {total} {t("entries")}
+            {activeFilters
+              ? ` · ${activeFilters} ${t("Filters").toLowerCase()}`
+              : ""}
+          </Body>
+        ) : null}
+        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+        {isWide ? (
+          query.isLoading ? (
             <SkeletonRows />
-          ) : query.error ? undefined : (
+          ) : query.error ? null : items.length === 0 ? (
             <EmptyState
               icon={icons.history}
               title={
@@ -277,45 +360,21 @@ export default function AuditScreen() {
                 ) : undefined
               }
             />
-          ),
-          footer:
-            totalPages > 1 ? (
-              <View className="flex-row items-center justify-between gap-item">
-                <Btn
-                  small
-                  variant="secondary"
-                  label={t("Previous")}
-                  disabled={page <= 1 || query.isFetching}
-                  onPress={() => setPage((p) => Math.max(1, p - 1))}
-                />
-                <Body muted>
-                  {t("Page")} {page} / {totalPages}
-                </Body>
-                <Btn
-                  small
-                  variant="secondary"
-                  label={t("Next")}
-                  disabled={page >= totalPages || query.isFetching}
-                  onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
-                />
+          ) : (
+            <View className="gap-item">
+              <View className="flex-row flex-wrap gap-item">
+                {items.map((entry) => (
+                  <View
+                    key={entry.id}
+                    className="min-w-[360px] flex-1 basis-[48%]"
+                  >
+                    {renderEntryCard(entry)}
+                  </View>
+                ))}
               </View>
-            ) : undefined,
-        }}
-      >
-        {query.error ? (
-          <ErrorBox
-            message={errorMessage(query.error)}
-            retryLabel={t("Retry")}
-            onRetry={() => void query.refetch()}
-          />
-        ) : null}
-        {query.data ? (
-          <Body muted>
-            {total} {t("entries")}
-            {activeFilters
-              ? ` · ${activeFilters} ${t("Filters").toLowerCase()}`
-              : ""}
-          </Body>
+              {paginationBar}
+            </View>
+          )
         ) : null}
       </Screen>
 
@@ -324,73 +383,108 @@ export default function AuditScreen() {
         title={t("Filters")}
         onClose={() => setFiltersOpen(false)}
         footer={
-          <>
-            <Btn label={t("Apply filters")} onPress={applyFilters} />
+          <View
+            className={cn(
+              "gap-stack",
+              isTabletOrWide && "flex-row items-center justify-end",
+            )}
+          >
             <Btn variant="ghost" label={t("Clear")} onPress={clearFilters} />
-          </>
+            <Btn label={t("Apply filters")} onPress={applyFilters} />
+          </View>
         }
       >
         {filterError ? <Banner tone="error">{filterError}</Banner> : null}
-        <Field
-          label={t("Action")}
-          value={draft.action}
-          onChangeText={updateDraft("action")}
-          mono
-          editable
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          label={t("Entity")}
-          value={draft.entity}
-          onChangeText={updateDraft("entity")}
-          mono
-          editable
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          label={t("Entity ID")}
-          value={draft.entityId}
-          onChangeText={updateDraft("entityId")}
-          mono
-          editable
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          label={t("Actor ID")}
-          value={draft.actorId}
-          onChangeText={updateDraft("actorId")}
-          mono
-          editable
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          label={t("From")}
-          value={draft.from}
-          onChangeText={updateDraft("from")}
-          placeholder="YYYY-MM-DD"
-          keyboardType={dateKeyboardType}
-          editable
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-        <Field
-          label={t("To")}
-          value={draft.to}
-          onChangeText={updateDraft("to")}
-          placeholder="YYYY-MM-DD"
-          keyboardType={dateKeyboardType}
-          editable
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+            <Field
+              label={t("Action")}
+              value={draft.action}
+              onChangeText={updateDraft("action")}
+              mono
+              editable
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+            <Field
+              label={t("Entity")}
+              value={draft.entity}
+              onChangeText={updateDraft("entity")}
+              mono
+              editable
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+        </View>
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+            <Field
+              label={t("Entity ID")}
+              value={draft.entityId}
+              onChangeText={updateDraft("entityId")}
+              mono
+              editable
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+            <Field
+              label={t("Actor ID")}
+              value={draft.actorId}
+              onChangeText={updateDraft("actorId")}
+              mono
+              editable
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+        </View>
+        <View
+          className={cn(
+            "gap-item",
+            isTabletOrWide ? "flex-row flex-wrap items-start" : "flex-col",
+          )}
+        >
+          <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+            <Field
+              label={t("From")}
+              value={draft.from}
+              onChangeText={updateDraft("from")}
+              placeholder="YYYY-MM-DD"
+              keyboardType={dateKeyboardType}
+              editable
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          <View className={cn(isTabletOrWide && "min-w-[200px] flex-1")}>
+            <Field
+              label={t("To")}
+              value={draft.to}
+              onChangeText={updateDraft("to")}
+              placeholder="YYYY-MM-DD"
+              keyboardType={dateKeyboardType}
+              editable
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+        </View>
       </Sheet>
     </>
   );
-}
-{
-  /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
 }
