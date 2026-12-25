@@ -55,6 +55,8 @@ const LIMITS = {
   passwordMax: 128,
 } as const;
 
+const AVATAR_SIZE = 48;
+
 const AVATAR_URL_OR_DATA_URI_REGEX =
   /^(https?:\/\/.+|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+)$/i;
 
@@ -479,12 +481,23 @@ export default function UserScreen() {
     return (
       <Card>
         <View className="flex-row items-start gap-item">
-          <View className="h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-border bg-muted">
+          <View
+            className="shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted"
+            style={{
+              width: AVATAR_SIZE,
+              height: AVATAR_SIZE,
+              borderRadius: AVATAR_SIZE / 2,
+            }}
+          >
             {showAvatar ? (
               <Image
                 source={{ uri: avatarSrc }}
-                className="h-full w-full"
                 resizeMode="cover"
+                style={{
+                  width: AVATAR_SIZE,
+                  height: AVATAR_SIZE,
+                  borderRadius: AVATAR_SIZE / 2,
+                }}
                 onError={() =>
                   setFailedAvatars((prev) => ({
                     ...prev,
@@ -610,7 +623,7 @@ export default function UserScreen() {
         }
       />
     );
-
+{/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
   return (
     <>
       <Screen<UserProfileView>
@@ -690,7 +703,7 @@ export default function UserScreen() {
           )
         ) : null}
       </Screen>
-      {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+
       {/* Create / Edit User Sheet */}
       <Sheet
         visible={open}
