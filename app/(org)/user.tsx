@@ -913,7 +913,7 @@ export default function UserScreen() {
               onChangeText={form.set("phone")}
               keyboardType="phone-pad"
               mono
-              placeholder="+1 555 010 9999"
+              placeholder="+0 000 000 0000"
               maxLength={LIMITS.phone}
             />
           </View>
