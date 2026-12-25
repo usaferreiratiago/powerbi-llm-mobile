@@ -54,94 +54,54 @@ const STATUS_FALLBACKS: Record<NormalizedModelStatus, string> = {
 
 const STATUS_ALIASES: Record<string, NormalizedModelStatus> = {
   DRAFT: "DRAFT",
-
   ENRICHED: "ENRICHED",
   REVIEWED: "ENRICHED",
   IN_REVIEW: "ENRICHED",
   INREVIEW: "ENRICHED",
-
   APPROVED: "APPROVED",
   PUBLISHED: "APPROVED",
   VERIFIED: "APPROVED",
-
   ARCHIVED: "ARCHIVED",
   DEPRECATED: "ARCHIVED",
   INACTIVE: "ARCHIVED",
-
   PENDING: "PENDING",
 };
 
-const PAGE_SIZE_DEFAULT: (typeof PAGE_SIZES)[number] = "10";
-
-function normalizeStatusValue(status: unknown): string {
-  return String(status ?? "")
+function normalizeStatus(status: unknown): NormalizedModelStatus | null {
+  const normalized = String(status ?? "")
     .trim()
     .replace(/([a-z])([A-Z])/g, "$1_$2")
     .replace(/[\s-]+/g, "_")
     .toUpperCase();
-}
 
-function normalizeModelStatus(status: unknown): NormalizedModelStatus | null {
-  const normalized = normalizeStatusValue(status);
   return STATUS_ALIASES[normalized] ?? null;
 }
 
-function getStatusTranslation(
+function getTranslatedStatus(
   status: unknown,
   t: ReturnType<typeof useTranslation>["t"],
 ): string {
-  const rawStatus = String(status ?? "").trim();
+  const normalized = normalizeStatus(status);
 
-  if (!rawStatus) {
-    return t("Unknown", { defaultValue: "Unknown" });
+  if (!normalized) {
+    return String(status ?? "Unknown");
   }
 
-  const normalizedStatus = normalizeModelStatus(rawStatus);
-
-  if (!normalizedStatus) {
-    return rawStatus;
-  }
-
-  const key = STATUS_TRANSLATION_KEYS[normalizedStatus];
-  const fallback = STATUS_FALLBACKS[normalizedStatus];
-
-  return t(key, { defaultValue: fallback });
+  return t(STATUS_TRANSLATION_KEYS[normalized], {
+    defaultValue: STATUS_FALLBACKS[normalized],
+  });
 }
-
-/* -------------------------------------------------------------------------- */
-/* Translated status badge                                                    */
-/* -------------------------------------------------------------------------- */
 
 function TranslatedStatusBadge({ status }: { status: unknown }) {
   const { t } = useTranslation();
 
-  const normalizedStatus = normalizeModelStatus(status);
-  const label = getStatusTranslation(status, t);
-
-  const badgeStyle =
-    normalizedStatus === "APPROVED"
-      ? "border border-success/30 bg-success/10"
-      : normalizedStatus === "ENRICHED"
-        ? "border border-info/30 bg-info/10"
-        : normalizedStatus === "PENDING"
-          ? "border border-warning/30 bg-warning/10"
-          : "border border-border bg-muted";
-
-  const textStyle =
-    normalizedStatus === "APPROVED"
-      ? "text-success"
-      : normalizedStatus === "ENRICHED"
-        ? "text-info"
-        : normalizedStatus === "PENDING"
-          ? "text-warning"
-          : "text-muted-foreground";
+  const normalized = normalizeStatus(status);
+  const label = getTranslatedStatus(status, t);
 
   return (
-    <View
-      className={`shrink-0 self-start rounded-full px-3 py-1 ${badgeStyle}`}
-    >
+    <View className="shrink-0 self-start rounded-full border border-border bg-muted px-3 py-1">
       <Text
-        className={`font-body-semibold text-[11px] leading-[16px] ${textStyle}`}
+        className="font-body-semibold text-[11px] leading-[16px] text-foreground"
         numberOfLines={1}
       >
         {label}
@@ -149,10 +109,6 @@ function TranslatedStatusBadge({ status }: { status: unknown }) {
     </View>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Model detail screen                                                        */
-/* -------------------------------------------------------------------------- */
 
 export default function ModelDetailScreen() {
   const { t } = useTranslation();
@@ -168,8 +124,7 @@ export default function ModelDetailScreen() {
   const [tab, setTab] = useState<"measures" | "llm">("measures");
   const [editing, setEditing] = useState<Measure | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [pageSize, setPageSize] =
-    useState<(typeof PAGE_SIZES)[number]>(PAGE_SIZE_DEFAULT);
+  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>("10");
   const [page, setPage] = useState(1);
 
   const model = useQuery({
@@ -192,21 +147,19 @@ export default function ModelDetailScreen() {
 
   const approve = useMutation({
     mutationFn: () => api.approveModel(orgId, modelId),
-
     onSuccess: () => {
       void queryClient.invalidateQueries({
-        queryKey: ["org", orgId],
+        queryKey: qk.model(orgId, modelId),
       });
 
       void queryClient.invalidateQueries({
-        queryKey: qk.model(orgId, modelId),
+        queryKey: ["org", orgId, "models"],
       });
 
       toast.show({
         message: t("Model approved"),
       });
     },
-
     onError: (error) => {
       toast.show({
         message: errorMessage(error),
@@ -216,7 +169,6 @@ export default function ModelDetailScreen() {
 
   const remove = useMutation({
     mutationFn: () => api.deleteModel(orgId, modelId),
-
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: ["org", orgId, "models"],
@@ -228,7 +180,6 @@ export default function ModelDetailScreen() {
 
       router.replace("/(org)/models");
     },
-
     onError: (error) => {
       toast.show({
         message: errorMessage(error),
@@ -252,9 +203,11 @@ export default function ModelDetailScreen() {
 
   const copyLlmContext = async () => {
     if (!llmJson) return;
+
     await Clipboard.setStringAsync(llmJson);
+
     toast.show({
-      message: t("Copied to clipboard"),
+      message: t("Copied"),
     });
   };
 
@@ -267,13 +220,11 @@ export default function ModelDetailScreen() {
     tab === "measures" ? all.slice((safePage - 1) * size, safePage * size) : [];
 
   const approvedCount = all.filter((measure) => measure.approved).length;
-
   const llmJson = llm.data ? pretty(llm.data) : "";
 
-  const isModelApproved =
-    normalizeModelStatus(model.data?.status) === "APPROVED";
+  const isModelApproved = normalizeStatus(model.data?.status) === "APPROVED";
 
-  const approvedLabel = getStatusTranslation("APPROVED", t);
+  const approvedLabel = getTranslatedStatus("APPROVED", t);
 
   return (
     <>
@@ -300,7 +251,9 @@ export default function ModelDetailScreen() {
         onRefresh={() => {
           void model.refetch();
           void measures.refetch();
-
+          {
+            /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+          }
           if (tab === "llm") {
             void llm.refetch();
           }
@@ -308,7 +261,6 @@ export default function ModelDetailScreen() {
         list={{
           data: visible,
           keyExtractor: (measure) => measure.id,
-
           renderItem: (measure) => (
             <MeasureCard
               measure={measure}
@@ -322,7 +274,6 @@ export default function ModelDetailScreen() {
               }}
             />
           ),
-
           empty:
             tab !== "measures" ? undefined : measures.isLoading ? (
               <SkeletonRows />
@@ -347,7 +298,6 @@ export default function ModelDetailScreen() {
                 }
               />
             ),
-
           footer:
             tab === "measures" && all.length > 0 ? (
               <View className="gap-item">
@@ -406,7 +356,7 @@ export default function ModelDetailScreen() {
                 <Body muted>
                   {model.data.description || t("No description")}
                 </Body>
-                {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+
                 <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
                   {model.data.sourceType} · v{model.data.version}
                 </Text>
@@ -491,16 +441,13 @@ export default function ModelDetailScreen() {
               <>
                 <CodeBlock maxHeight={420}>{llmJson}</CodeBlock>
 
-                <View className="flex-row flex-wrap gap-stack">
-                  <Btn
-                    small
-                    variant="secondary"
-                    label={t("Copy JSON")}
-                    icon={icons.copy}
-                    disabled={!llmJson}
-                    onPress={() => void copyLlmContext()}
-                  />
-                </View>
+                <Btn
+                  variant="secondary"
+                  label={t("Copy JSON")}
+                  icon={icons.copy}
+                  disabled={!llmJson}
+                  onPress={() => void copyLlmContext()}
+                />
               </>
             )}
           </Card>
