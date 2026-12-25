@@ -37,30 +37,28 @@ type NormalizedModelStatus =
   | "PENDING";
 
 /**
- * Primary translation keys for each normalized status. These keys are
- * expected in every locale file under the `pipeline` object, e.g.:
- *   "pipeline": { "draft": "Draft", "enriched": "Enriched", ... }
+ * Primary translation keys (nested) for each canonical status. These are
+ * tried first. If a locale doesn't have the nested `pipeline.*` entry, the
+ * flat fallback key below is used instead — that flat key exists in every
+ * locale file (`"Approved"`, `"Draft"`, ...).
  */
-const STATUS_TRANSLATION_KEYS: Record<NormalizedModelStatus, string> = {
+const STATUS_PRIMARY_KEYS: Record<NormalizedModelStatus, string> = {
   DRAFT: "pipeline.draft",
   ENRICHED: "pipeline.enriched",
   APPROVED: "pipeline.approved",
   ARCHIVED: "pipeline.archived",
-  // `pipeline.pending` is not present in the current locale files.
-  // We use the existing flat key "Pending review" instead — it exists
-  // in every locale — and the translate helper also tries `pipeline.pending`
-  // first so adding it later works automatically.
-  PENDING: "Pending review",
+  PENDING: "pipeline.pending",
 };
 
 /**
- * Flat-key alternatives tried when the primary (dotted) lookup misses.
- * Useful when a locale only has the flat key (like "Pending review") and
- * not the nested one (like "pipeline.pending").
+ * Flat fallback keys. These exist in every locale file (en-US, pt, es, fr,
+ * de, it, pl) even when the nested `pipeline.*` block is missing.
  */
-const STATUS_FLAT_KEY_FALLBACKS: Partial<
-  Record<NormalizedModelStatus, string>
-> = {
+const STATUS_FLAT_KEYS: Record<NormalizedModelStatus, string> = {
+  DRAFT: "Draft",
+  ENRICHED: "Enriched",
+  APPROVED: "Approved",
+  ARCHIVED: "Archived",
   PENDING: "Pending review",
 };
 
@@ -72,12 +70,6 @@ const STATUS_FALLBACKS: Record<NormalizedModelStatus, string> = {
   PENDING: "Pending review",
 };
 
-/**
- * Aliases that normalize to a canonical status. Added `PENDING_REVIEW`
- * because the backend / some flows may return `PENDING_REVIEW` or
- * `pendingReview` — without this alias, those values fall through to the
- * raw English string.
- */
 const STATUS_ALIASES: Record<string, NormalizedModelStatus> = {
   DRAFT: "DRAFT",
   ENRICHED: "ENRICHED",
@@ -106,24 +98,22 @@ function normalizeStatus(status: unknown): NormalizedModelStatus | null {
 }
 
 /**
- * Translate a model status to the current language.
+ * Resolve a translated status label.
  *
- * The lookup is hardened against three common i18n misconfigurations:
- *   1. `keySeparator: false` in i18n init (nested JSON like
- *      `{ "pipeline": { "draft": "Draft" } }` is unreachable via
- *      `t("pipeline.draft")`) — we pass `keySeparator: "."` explicitly.
- *   2. Missing dotted key for a status — we try a flat-key fallback
- *      (e.g. `"Pending review"`) before giving up.
- *   3. `defaultValue` masking a real miss — we use `i18n.exists()` to
- *      tell "found and translated" from "returned fallback".
+ * Resolution order:
+ *   1. nested key       e.g. `t("pipeline.approved")`
+ *   2. flat key         e.g. `t("Approved")`
+ *   3. English fallback e.g. `"Approved"`
  *
- * The function returns the translated label, or the English fallback
- * when no key exists in any locale.
+ * Works regardless of `keySeparator` config: if the global config sets
+ * `keySeparator: false`, step 1 returns the key itself (e.g.
+ * `"pipeline.approved"`), which we detect via `=== key` and fall through
+ * to step 2. The flat keys exist in every locale, so step 2 translates in
+ * all languages.
  */
-function getTranslatedStatus(
+function resolveStatusLabel(
   status: unknown,
   t: ReturnType<typeof useTranslation>["t"],
-  i18n: ReturnType<typeof useTranslation>["i18n"],
 ): string {
   const normalized = normalizeStatus(status);
 
@@ -131,32 +121,59 @@ function getTranslatedStatus(
     return String(status ?? "Unknown");
   }
 
-  const key = STATUS_TRANSLATION_KEYS[normalized];
+  const primaryKey = STATUS_PRIMARY_KEYS[normalized];
+  const flatKey = STATUS_FLAT_KEYS[normalized];
   const fallback = STATUS_FALLBACKS[normalized];
 
-  // Try the primary (dotted) key with explicit dot separator.
-  if (i18n.exists(key, { keySeparator: "." })) {
-    return t(key, { keySeparator: "." });
+  // 1) Nested key (e.g. pipeline.approved)
+  try {
+    const nested = t(primaryKey);
+    if (nested && nested !== primaryKey) {
+      return nested;
+    }
+  } catch {
+    // ignore — fall through
   }
 
-  // Try a flat-key alternative (for PENDING specifically).
-  const flatKey = STATUS_FLAT_KEY_FALLBACKS[normalized];
-  if (flatKey && i18n.exists(flatKey)) {
-    return t(flatKey);
+  // 2) Flat key (e.g. Approved) — present in every locale file
+  try {
+    const flat = t(flatKey);
+    if (flat && flat !== flatKey) {
+      return flat;
+    }
+  } catch {
+    // ignore — fall through
   }
 
+  // 3) English fallback
   return fallback;
 }
 
-function TranslatedStatusBadge({ status }: { status: unknown }) {
-  const { t, i18n } = useTranslation("translation");
+/**
+ * Localized status pill. Styled like StatusBadge from `@/features/ui`
+ * (green for approved, amber for pending, neutral otherwise) but renders
+ * the translated label — never the raw uppercase enum.
+ */
+function LocalizedStatusBadge({ status }: { status: unknown }) {
+  const { t } = useTranslation("translation");
+  const normalized = normalizeStatus(status);
+  const label = resolveStatusLabel(status, t);
 
-  const label = getTranslatedStatus(status, t, i18n);
+  const tone =
+    normalized === "APPROVED"
+      ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+      : normalized === "PENDING"
+        ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
+        : normalized === "ARCHIVED"
+          ? "bg-slate-800 border-slate-700 text-slate-300"
+          : "bg-indigo-500/15 border-indigo-500/40 text-indigo-200";
 
   return (
-    <View className="shrink-0 self-start rounded-full border border-border bg-muted px-3 py-1">
+    <View
+      className={`shrink-0 self-start rounded-full border px-3 py-1 ${tone}`}
+    >
       <Text
-        className="font-body-semibold text-[11px] leading-[16px] text-foreground"
+        className="font-body-semibold text-[11px] leading-[16px]"
         numberOfLines={1}
       >
         {label}
@@ -183,8 +200,8 @@ export default function ModelDetailScreen() {
   const [page, setPage] = useState(1);
 
   const translateStatus = useCallback(
-    (status: unknown) => getTranslatedStatus(status, t, i18n),
-    [t, i18n],
+    (status: unknown) => resolveStatusLabel(status, t),
+    [t],
   );
 
   const model = useQuery({
@@ -370,7 +387,7 @@ export default function ModelDetailScreen() {
                     setPage(1);
                   }}
                 />
-                {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+
                 {pages > 1 ? (
                   <View className="flex-row items-center justify-between gap-item">
                     <Btn
@@ -419,7 +436,8 @@ export default function ModelDetailScreen() {
                 </Text>
               </View>
 
-              <TranslatedStatusBadge status={model.data.status} />
+              {/* Localized status pill — never the raw enum */}
+              <LocalizedStatusBadge status={model.data.status} />
             </View>
 
             <Body>
@@ -452,7 +470,7 @@ export default function ModelDetailScreen() {
         ) : model.isLoading ? (
           <SkeletonRows rows={1} />
         ) : null}
-
+        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
         <Chips
           options={[
             {
