@@ -48,12 +48,34 @@ interface LlmContextResponse {
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_PRESETS = [10, 20, 50, 100] as const;
 
-const MODEL_STATUS_KEYS: Record<string, { key: string; fallback: string }> = {
-  DRAFT: { key: "pipeline.draft", fallback: "Draft" },
-  ENRICHED: { key: "pipeline.enriched", fallback: "Enriched" },
-  APPROVED: { key: "pipeline.approved", fallback: "Approved" },
-  ARCHIVED: { key: "pipeline.archived", fallback: "Archived" },
-  PENDING: { key: "pipeline.pending", fallback: "Pending review" },
+const MODEL_STATUS_KEYS: Record<
+  string,
+  { labelKey: string; hintKey?: string; fallback: string }
+> = {
+  DRAFT: {
+    labelKey: "pipeline.draft",
+    hintKey: "pipeline.draftHint",
+    fallback: "Draft",
+  },
+  ENRICHED: {
+    labelKey: "pipeline.enriched",
+    hintKey: "pipeline.enrichedHint",
+    fallback: "Enriched",
+  },
+  APPROVED: {
+    labelKey: "pipeline.approved",
+    hintKey: "pipeline.approvedHint",
+    fallback: "Approved",
+  },
+  ARCHIVED: {
+    labelKey: "pipeline.archived",
+    hintKey: "pipeline.archivedHint",
+    fallback: "Archived",
+  },
+  PENDING: {
+    labelKey: "pipeline.pending",
+    fallback: "Pending review",
+  },
 };
 
 const EMPTY_MEASURE = {
@@ -122,12 +144,24 @@ export default function ModelDetailScreen({
 
   const translateModelStatus = (status?: string | null): string => {
     if (!status) return "";
+
     const normalized = String(status).trim().toUpperCase();
     const mapped = MODEL_STATUS_KEYS[normalized];
+
     if (mapped) {
-      return t(mapped.key, { defaultValue: mapped.fallback });
+      return t(mapped.labelKey, { defaultValue: mapped.fallback });
     }
-    return t(status, { defaultValue: status });
+
+    return t(String(status), { defaultValue: String(status) });
+  };
+
+  const translateModelStatusHint = (status?: string | null): string => {
+    if (!status) return "";
+
+    const normalized = String(status).trim().toUpperCase();
+    const hintKey = MODEL_STATUS_KEYS[normalized]?.hintKey;
+
+    return hintKey ? t(hintKey, { defaultValue: "" }) : "";
   };
 
   const normalizedRole = String(role ?? "").toUpperCase();
@@ -560,11 +594,16 @@ export default function ModelDetailScreen({
                   : "flex-col",
               )}
             >
-              <View className="flex-row items-center gap-2">
-                <StatusBadge
-                  status={model.status}
-                  label={translateModelStatus(model.status)}
-                />
+              <View className="flex-row flex-wrap items-center gap-2">
+                <View className="flex-col">
+                  <StatusBadge
+                    status={model.status}
+                    label={translateModelStatus(model.status)}
+                  />
+                  {translateModelStatusHint(model.status) ? (
+                    <Body muted>{translateModelStatusHint(model.status)}</Body>
+                  ) : null}
+                </View>
                 <Text className="font-mono text-[12px] text-muted-foreground">
                   v{model.version}
                 </Text>
