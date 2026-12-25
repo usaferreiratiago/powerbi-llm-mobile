@@ -556,7 +556,7 @@
   "Reset Sample": "Réinitialiser l’exemple",
   "Inline PBIR + TMDL Payload (JSON)": "Contenu PBIR + TMDL intégré (JSON)",
   "Report ID Override": "Remplacement de l’ID du rapport",
-  "sales-exec-report": "sales-exec-report",
+  "Sales-exec-report": "Rapport des responsables des ventes",
   "Report Name Override": "Remplacement du nom du rapport",
   "Executive Sales Layout": "Mise en page des ventes – Direction",
   "Include Semantic Model": "Inclure le modèle sémantique",

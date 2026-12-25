@@ -1429,7 +1429,7 @@ export default function PbirScreen() {
               label={t("Report ID Override")}
               value={reportId}
               onChangeText={setReportId}
-              placeholder={t("sales-exec-report")}
+              placeholder={t("Sales-exec-report")}
               mono
               autoCapitalize="none"
               autoCorrect={false}
