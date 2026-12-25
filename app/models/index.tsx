@@ -21,7 +21,7 @@ import { useOrg } from "@/lib/use-org";
 import { getModelStatusTranslation } from "@/src/i18n/model-status";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 
@@ -34,7 +34,7 @@ const SOURCES: { value: SourceType; label: string }[] = [
 ];
 
 export default function ModelsScreen() {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useTranslation("translation");
 
   const router = useRouter();
   const toast = useToast();
@@ -64,21 +64,53 @@ export default function ModelsScreen() {
 
   // ---------------------------------------------------------------------------
   // Translation helpers
+  //
+  // Status keys come from getModelStatusTranslation() as e.g. "pipeline.draft".
+  // The lookup is hardened against three common misconfigurations:
+  //   1. `defaultValue` masking a real miss (we now always resolve the key first).
+  //   2. `keySeparator: false` in i18n config (we pass `keySeparator: "."` per
+  //      call so nested JSON like { pipeline: { draft: "Draft" } } still resolves).
+  //   3. Missing `Unknown` translation key (we always echo the fallback in that
+  //      branch, never the raw key).
   // ---------------------------------------------------------------------------
 
-  const translateStatus = (status: unknown): string => {
-    const translated = getModelStatusTranslation(status);
+  const translateStatus = useCallback(
+    (status: unknown): string => {
+      const translated = getModelStatusTranslation(status) as
+        | { key?: string | null; fallback?: string | null }
+        | null
+        | undefined;
 
-    if (!translated.key) {
-      return t("Unknown", {
-        defaultValue: translated.fallback || "Unknown",
+      const key = translated?.key?.trim();
+      const fallback = (translated?.fallback ?? "").trim() || "Unknown";
+
+      // No translation key from the mapping (e.g. status not recognised).
+      if (!key) {
+        return t("Unknown", {
+          defaultValue: fallback,
+          keySeparator: ".",
+        });
+      }
+
+      // Key exists in the loaded resources → resolve it directly.
+      // `i18n.exists` honours the current language and any fallbackLng chain.
+      if (i18n.exists(key, { keySeparator: "." })) {
+        return t(key, { keySeparator: "." });
+      }
+
+      // Final attempt: force dot-separated lookup for this call. This is what
+      // makes nested JSON (`{ "pipeline": { "draft": "…" } }`) resolve even
+      // when the global config set `keySeparator: false`.
+      const resolved = t(key, {
+        keySeparator: ".",
+        defaultValue: fallback,
       });
-    }
 
-    return t(translated.key, {
-      defaultValue: translated.fallback,
-    });
-  };
+      // If the lookup returned the key itself, we didn't find it — use fallback.
+      return resolved === key ? fallback : resolved;
+    },
+    [i18n, t],
+  );
 
   // ---------------------------------------------------------------------------
   // Create model
@@ -123,6 +155,7 @@ export default function ModelsScreen() {
       toast.show({
         message: t("Model created", {
           defaultValue: "Model created",
+          keySeparator: ".",
         }),
       });
 
@@ -197,6 +230,7 @@ export default function ModelsScreen() {
         {model.description?.trim() ||
           t("No description", {
             defaultValue: "No description",
+            keySeparator: ".",
           })}
       </Body>
       {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
@@ -208,6 +242,7 @@ export default function ModelsScreen() {
             defaultValue:
               SOURCES.find((source) => source.value === model.sourceType)
                 ?.label ?? String(model.sourceType),
+            keySeparator: ".",
           },
         )}
         {" · "}v{model.version}
@@ -228,15 +263,18 @@ export default function ModelsScreen() {
       icon={icons.database}
       title={t("No semantic models", {
         defaultValue: "No semantic models",
+        keySeparator: ".",
       })}
       hint={t("Add a model, then define and approve its measures.", {
         defaultValue: "Add a model, then define and approve its measures.",
+        keySeparator: ".",
       })}
       action={
         canEdit ? (
           <Btn
             label={t("New model", {
               defaultValue: "New model",
+              keySeparator: ".",
             })}
             icon={icons.plus}
             onPress={() => setCreating(true)}
@@ -249,18 +287,22 @@ export default function ModelsScreen() {
   // ---------------------------------------------------------------------------
   // Screen
   // ---------------------------------------------------------------------------
-
+  {
+    /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+  }
   return (
     <>
       <Screen<SemanticModel>
         title={t("Semantic models", {
           defaultValue: "Semantic models",
+          keySeparator: ".",
         })}
         description={t(
           "Power BI and warehouse models whose measures you govern.",
           {
             defaultValue:
               "Power BI and warehouse models whose measures you govern.",
+            keySeparator: ".",
           },
         )}
         actions={
@@ -270,6 +312,7 @@ export default function ModelsScreen() {
                   icon: icons.plus,
                   label: t("New model", {
                     defaultValue: "New model",
+                    keySeparator: ".",
                   }),
                   onPress: () => setCreating(true),
                 },
@@ -291,6 +334,7 @@ export default function ModelsScreen() {
                   variant="secondary"
                   label={t("Previous", {
                     defaultValue: "Previous",
+                    keySeparator: ".",
                   })}
                   disabled={page <= 1}
                   onPress={goToPreviousPage}
@@ -299,6 +343,7 @@ export default function ModelsScreen() {
                 <Body muted>
                   {t("Page", {
                     defaultValue: "Page",
+                    keySeparator: ".",
                   })}{" "}
                   {page} / {pages}
                 </Body>
@@ -308,6 +353,7 @@ export default function ModelsScreen() {
                   variant="secondary"
                   label={t("Next", {
                     defaultValue: "Next",
+                    keySeparator: ".",
                   })}
                   disabled={page >= pages}
                   onPress={goToNextPage}
@@ -321,6 +367,7 @@ export default function ModelsScreen() {
             message={errorMessage(models.error)}
             retryLabel={t("Retry", {
               defaultValue: "Retry",
+              keySeparator: ".",
             })}
             onRetry={() => void models.refetch()}
           />
@@ -332,12 +379,14 @@ export default function ModelsScreen() {
         visible={creating}
         title={t("New semantic model", {
           defaultValue: "New semantic model",
+          keySeparator: ".",
         })}
         onClose={closeCreateForm}
         footer={
           <Btn
             label={t("Create", {
               defaultValue: "Create",
+              keySeparator: ".",
             })}
             loading={create.isPending}
             disabled={!name.trim() || create.isPending}
@@ -352,6 +401,7 @@ export default function ModelsScreen() {
         <Field
           label={t("Name", {
             defaultValue: "Name",
+            keySeparator: ".",
           })}
           value={name}
           onChangeText={setName}
@@ -362,6 +412,7 @@ export default function ModelsScreen() {
         <Field
           label={t("Description", {
             defaultValue: "Description",
+            keySeparator: ".",
           })}
           value={description}
           onChangeText={setDescription}
@@ -372,11 +423,13 @@ export default function ModelsScreen() {
         <Chips
           label={t("Source", {
             defaultValue: "Source",
+            keySeparator: ".",
           })}
           options={SOURCES.map((source) => ({
             ...source,
             label: t(source.label, {
               defaultValue: source.label,
+              keySeparator: ".",
             }),
           }))}
           value={sourceType}
