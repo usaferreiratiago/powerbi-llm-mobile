@@ -45,6 +45,20 @@ interface LlmContextResponse {
   [key: string]: unknown;
 }
 
+const { t, i18n } = useTranslation();
+
+if (__DEV__) {
+  console.log("[Pipeline i18n diagnostic]", {
+    language: i18n.language,
+    initialized: i18n.isInitialized,
+    draft: t("pipeline.draft"),
+    enriched: t("pipeline.enriched"),
+    approved: t("pipeline.approved"),
+    archived: t("pipeline.archived"),
+  });
+}
+
+
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_PRESETS = [10, 20, 50, 100] as const;
 
