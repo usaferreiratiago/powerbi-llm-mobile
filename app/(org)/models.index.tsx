@@ -1,9 +1,4 @@
 // Model detail: manage semantic model status, DAX/SQL measures, approvals, and LLM context.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
-
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
@@ -27,6 +22,10 @@ import { api, qk, type Measure, type MeasureInput } from "@/lib/api";
 import { asList, enc, errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
 import { cn } from "@/lib/utils";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 type TabMode = "measures" | "llm";
 
