@@ -75,7 +75,7 @@ const EMPTY_MEASURE = {
 /* Status Normalization                                                       */
 /* -------------------------------------------------------------------------- */
 
-function normalizeModelStatus(raw: unknown): NormalizedModelStatus {
+function normalizeModelStatus(raw: unknown): NormalizedModelStatus | null {
   const normalized = String(raw ?? "")
     .trim()
     .toLowerCase()
@@ -102,7 +102,7 @@ function normalizeModelStatus(raw: unknown): NormalizedModelStatus {
       return "Archived";
 
     default:
-      return "Draft";
+      return null;
   }
 }
 
@@ -114,15 +114,14 @@ function TranslatedStatusBadge({ status }: { status: unknown }) {
   const { t } = useTranslation();
 
   const normalizedStatus = normalizeModelStatus(status);
-  const translationKey = STATUS_TRANSLATION_KEYS[normalizedStatus];
 
-  const label = t(translationKey, {
-    defaultValue: normalizedStatus,
-  });
+  const label = normalizedStatus
+    ? t(STATUS_TRANSLATION_KEYS[normalizedStatus], {
+        defaultValue: normalizedStatus,
+      })
+    : String(status ?? "Unknown");
 
-  return (
-    <StatusBadge status={String(status ?? normalizedStatus)} label={label} />
-  );
+  return <StatusBadge status={String(status ?? "UNKNOWN")} label={label} />;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -133,6 +132,11 @@ function TranslatedStatusHint({ status }: { status: unknown }) {
   const { t } = useTranslation();
 
   const normalizedStatus = normalizeModelStatus(status);
+
+  if (!normalizedStatus) {
+    return null;
+  }
+
   const hintKey = STATUS_HINT_TRANSLATION_KEYS[normalizedStatus];
 
   const hint = t(hintKey, {
