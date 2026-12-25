@@ -864,7 +864,9 @@ export function StatusBadge({
   status: string;
   label?: string;
 }) {
-  return <Badge label={label ?? status} tone={statusTone(status)} />;
+  return (
+    <Badge label={label ?? status.toUpperCase()} tone={statusTone(status)} />
+  );
 }
 
 export function RoleBadge({ role }: { role: Role | string }) {
