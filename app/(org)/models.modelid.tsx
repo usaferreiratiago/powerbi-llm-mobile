@@ -49,9 +49,7 @@ interface LlmContextResponse {
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_PRESETS = [10, 20, 50, 100] as const;
 
-const { t, i18n } = useTranslation();
-
-const MODEL_STATUS_KEYS: Record<NormalizedModelStatus, string> = {
+const STATUS_TRANSLATION_KEYS: Record<NormalizedModelStatus, string> = {
   Draft: "pipeline.draft",
   Enriched: "pipeline.enriched",
   Approved: "pipeline.approved",
@@ -87,54 +85,44 @@ const EMPTY_MEASURE = {
 /* Status normalization and translation                                      */
 /* -------------------------------------------------------------------------- */
 
-function normalizeStatusValue(status: unknown): string {
-  return String(status ?? "")
+function normalizeModelStatus(status: unknown): NormalizedModelStatus | null {
+  const normalized = String(status ?? "")
     .trim()
     .replace(/([a-z])([A-Z])/g, "$1_$2")
     .replace(/[\s-]+/g, "_")
     .toUpperCase();
-}
-
-function normalizeModelStatus(status: unknown): NormalizedModelStatus | null {
-  const normalized = normalizeStatusValue(status);
 
   return MODEL_STATUS_ALIASES[normalized] ?? null;
 }
 
-function translateModelStatus(
-  status: unknown,
-  t: ReturnType<typeof useTranslation>["t"],
-): string {
-  const raw = String(status ?? "").trim();
+function TranslatedStatusBadge({ status }: { status: string }) {
+  const { t } = useTranslation();
 
-  if (!raw) {
-    return "Unknown";
-  }
+  const normalized = normalizeModelStatus(status);
 
-  const normalized = normalizeModelStatus(raw);
+  const label = normalized
+    ? t(STATUS_TRANSLATION_KEYS[normalized], {
+        defaultValue: normalized,
+      })
+    : String(status || "Unknown");
 
-  if (!normalized) {
-    return raw;
-  }
-
-  return t(MODEL_STATUS_KEYS[normalized], {
-    defaultValue: normalized,
-  });
+  return <StatusBadge status={status} label={label} />;
 }
 
-function translateMeasureStatus(
-  approved: boolean,
-  t: ReturnType<typeof useTranslation>["t"],
-): string {
-  if (approved) {
-    return t("pipeline.approved", {
-      defaultValue: "Approved",
-    });
-  }
+function TranslatedMeasureStatusBadge({ approved }: { approved: boolean }) {
+  const { t } = useTranslation();
 
-  return t("pipeline.pending", {
-    defaultValue: "Pending review",
-  });
+  const label = approved
+    ? t("pipeline.approved", {
+        defaultValue: "Approved",
+      })
+    : t("pipeline.pending", {
+        defaultValue: "Pending review",
+      });
+
+  return (
+    <StatusBadge status={approved ? "APPROVED" : "PENDING"} label={label} />
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -175,6 +163,8 @@ export default function ModelDetailScreen({
   modelId: string;
   onDeleted?: () => void;
 }) {
+  const { t } = useTranslation();
+
   const toast = useToast();
   const queryClient = useQueryClient();
   const { width } = useWindowDimensions();
@@ -532,10 +522,7 @@ export default function ModelDetailScreen({
             ) : null}
           </View>
 
-          <StatusBadge
-            status={item.approved ? "APPROVED" : "PENDING"}
-            label={translateMeasureStatus(item.approved, t)}
-          />
+          <TranslatedMeasureStatusBadge approved={item.approved} />
         </View>
 
         <ScrollView horizontal className="rounded-md bg-muted p-3">
@@ -543,7 +530,7 @@ export default function ModelDetailScreen({
             {item.expression}
           </Text>
         </ScrollView>
-
+        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
         <KeyValue
           label={t("Business definition")}
           value={item.businessDefinition || "—"}
@@ -690,10 +677,7 @@ export default function ModelDetailScreen({
               )}
             >
               <View className="flex-row items-center gap-2">
-                <StatusBadge
-                  status={model.status}
-                  label={translateModelStatus(model.status, t)}
-                />
+                <TranslatedStatusBadge status={model.status} />
 
                 <Text className="font-mono text-[12px] text-muted-foreground">
                   v{model.version}
@@ -726,7 +710,7 @@ export default function ModelDetailScreen({
             </View>
           </Card>
         ) : null}
-        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+
         <View
           className={cn(
             "gap-item",
