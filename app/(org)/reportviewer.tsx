@@ -3,9 +3,11 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  Platform,
   Pressable,
-  ScrollView,
+  type StyleProp,
   Text,
+  type TextStyle,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -167,6 +169,14 @@ function normalizeRenderedLayout(raw: RenderedLayout): RenderedLayout {
   };
 }
 
+const wrapTextStyle: StyleProp<TextStyle> = Platform.select({
+  web: {
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+  } as TextStyle,
+  default: undefined,
+});
+
 function InspectorKeyValue({
   label,
   value,
@@ -177,20 +187,26 @@ function InspectorKeyValue({
   mono?: boolean;
 }) {
   return (
-    <View className="gap-1 border-t-hairline border-border pt-2">
-      <Text className="font-body text-[12px] leading-[16px] text-muted-foreground">
+    <View className="w-full min-w-0 gap-1 border-t-hairline border-border pt-2">
+      <Text
+        selectable
+        style={wrapTextStyle}
+        className="font-body text-[12px] leading-[16px] text-muted-foreground"
+      >
         {label}
       </Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <View className="w-full min-w-0 rounded-sm bg-muted/60 px-2 py-1.5">
         <Text
+          selectable
+          style={wrapTextStyle}
           className={cn(
-            "text-[13px] leading-[18px] text-foreground",
+            "w-full text-[12px] leading-[18px] text-foreground",
             mono ? "font-mono" : "font-body",
           )}
         >
           {value}
         </Text>
-      </ScrollView>
+      </View>
     </View>
   );
 }
@@ -365,7 +381,7 @@ export default function ReportViewerScreen() {
         {render.error ? (
           <Banner tone="error">{errorMessage(render.error)}</Banner>
         ) : null}
-        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+
         {!isTabletOrWide ? (
           <Btn
             label={t("Render Layout")}
@@ -381,7 +397,7 @@ export default function ReportViewerScreen() {
           />
         ) : null}
       </Card>
-
+      {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
       {rendered && page ? (
         <>
           <Card>
@@ -408,7 +424,7 @@ export default function ReportViewerScreen() {
               </View>
               <View
                 className={cn(
-                  "gap-item",
+                  "min-w-0 gap-item",
                   isTabletOrWide ? "flex-row flex-wrap" : "flex-col",
                 )}
               >
@@ -488,7 +504,7 @@ export default function ReportViewerScreen() {
               isWide ? "flex-row items-start" : "flex-col",
             )}
           >
-            <View className={cn(isWide ? "min-w-0 flex-[1.45]" : "w-full")}>
+            <View className={cn(isWide ? "min-w-0 flex-[1.35]" : "w-full")}>
               <Card>
                 <SectionTitle
                   detail={`${page.width} × ${page.height} · ${page.visibleVisualCount}/${page.visualCount} ${t("visible")}`}
@@ -598,7 +614,7 @@ export default function ReportViewerScreen() {
 
             <View
               className={cn(
-                isWide ? "min-w-0 flex-[1.15] gap-item" : "w-full gap-item",
+                isWide ? "min-w-0 flex-[1.25] gap-item" : "w-full gap-item",
               )}
             >
               {selected ? (
