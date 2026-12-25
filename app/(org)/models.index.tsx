@@ -30,6 +30,8 @@ import { cn } from "@/lib/utils";
 
 type TabMode = "measures" | "llm";
 
+type NormalizedModelStatus = "Draft" | "Enriched" | "Approved" | "Archived";
+
 interface SemanticModelDetail {
   id: string;
   name: string;
@@ -45,51 +47,21 @@ interface LlmContextResponse {
   [key: string]: unknown;
 }
 
-const { t, i18n } = useTranslation();
-
-if (__DEV__) {
-  console.log("[Pipeline i18n diagnostic]", {
-    language: i18n.language,
-    initialized: i18n.isInitialized,
-    draft: t("pipeline.draft"),
-    enriched: t("pipeline.enriched"),
-    approved: t("pipeline.approved"),
-    archived: t("pipeline.archived"),
-  });
-}
-
-
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_PRESETS = [10, 20, 50, 100] as const;
 
-const MODEL_STATUS_KEYS: Record<
-  string,
-  { labelKey: string; hintKey?: string; fallback: string }
-> = {
-  DRAFT: {
-    labelKey: "pipeline.draft",
-    hintKey: "pipeline.draftHint",
-    fallback: "Draft",
-  },
-  ENRICHED: {
-    labelKey: "pipeline.enriched",
-    hintKey: "pipeline.enrichedHint",
-    fallback: "Enriched",
-  },
-  APPROVED: {
-    labelKey: "pipeline.approved",
-    hintKey: "pipeline.approvedHint",
-    fallback: "Approved",
-  },
-  ARCHIVED: {
-    labelKey: "pipeline.archived",
-    hintKey: "pipeline.archivedHint",
-    fallback: "Archived",
-  },
-  PENDING: {
-    labelKey: "pipeline.pending",
-    fallback: "Pending review",
-  },
+const STATUS_TRANSLATION_KEYS: Record<NormalizedModelStatus, string> = {
+  Draft: "pipeline.draft",
+  Enriched: "pipeline.enriched",
+  Approved: "pipeline.approved",
+  Archived: "pipeline.archived",
+};
+
+const STATUS_HINT_TRANSLATION_KEYS: Record<NormalizedModelStatus, string> = {
+  Draft: "pipeline.draftHint",
+  Enriched: "pipeline.enrichedHint",
+  Approved: "pipeline.approvedHint",
+  Archived: "pipeline.archivedHint",
 };
 
 const EMPTY_MEASURE = {
@@ -99,6 +71,101 @@ const EMPTY_MEASURE = {
   businessDefinition: "",
   synonyms: "",
 };
+
+/* -------------------------------------------------------------------------- */
+/* Status Normalization                                                       */
+/* -------------------------------------------------------------------------- */
+
+function normalizeModelStatus(raw: unknown): NormalizedModelStatus {
+  const normalized = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+
+  switch (normalized) {
+    case "draft":
+      return "Draft";
+
+    case "enriched":
+    case "reviewed":
+    case "in_review":
+    case "inreview":
+      return "Enriched";
+
+    case "approved":
+    case "published":
+    case "verified":
+      return "Approved";
+
+    case "archived":
+    case "deprecated":
+    case "inactive":
+      return "Archived";
+
+    default:
+      return "Draft";
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Translated Status Badge                                                    */
+/* -------------------------------------------------------------------------- */
+
+function TranslatedStatusBadge({ status }: { status: unknown }) {
+  const { t } = useTranslation();
+
+  const normalizedStatus = normalizeModelStatus(status);
+  const translationKey = STATUS_TRANSLATION_KEYS[normalizedStatus];
+
+  const label = t(translationKey, {
+    defaultValue: normalizedStatus,
+  });
+
+  return (
+    <StatusBadge status={String(status ?? normalizedStatus)} label={label} />
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Translated Status Hint                                                     */
+/* -------------------------------------------------------------------------- */
+
+function TranslatedStatusHint({ status }: { status: unknown }) {
+  const { t } = useTranslation();
+
+  const normalizedStatus = normalizeModelStatus(status);
+  const hintKey = STATUS_HINT_TRANSLATION_KEYS[normalizedStatus];
+
+  const hint = t(hintKey, {
+    defaultValue: "",
+  });
+
+  if (!hint || hint === hintKey) {
+    return null;
+  }
+
+  return <Body muted>{hint}</Body>;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Measure Status                                                             */
+/* -------------------------------------------------------------------------- */
+
+function TranslatedMeasureStatusBadge({ approved }: { approved: boolean }) {
+  const { t } = useTranslation();
+
+  const label = approved
+    ? t("pipeline.approved", { defaultValue: "Approved" })
+    : t("pipeline.pending", { defaultValue: "Pending review" });
+
+  return (
+    <StatusBadge status={approved ? "APPROVED" : "PENDING"} label={label} />
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Utilities                                                                  */
+/* -------------------------------------------------------------------------- */
 
 function splitSynonyms(raw: string): string[] {
   return Array.from(
@@ -115,15 +182,18 @@ function normalizeSynonyms(raw: unknown): string[] {
   if (Array.isArray(raw)) {
     return raw.map((item) => String(item).trim()).filter(Boolean);
   }
+
   if (typeof raw === "string") {
     return splitSynonyms(raw);
   }
+
   return [];
 }
 
 function matchesQuery(value: unknown, query: string): boolean {
   if (!query) return true;
   if (value == null) return false;
+
   if (
     typeof value === "string" ||
     typeof value === "number" ||
@@ -131,14 +201,21 @@ function matchesQuery(value: unknown, query: string): boolean {
   ) {
     return String(value).toLowerCase().includes(query);
   }
+
   if (Array.isArray(value)) {
     return value.some((item) => matchesQuery(item, query));
   }
+
   if (typeof value === "object") {
     return Object.values(value).some((v) => matchesQuery(v, query));
   }
+
   return false;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Model Detail Screen                                                        */
+/* -------------------------------------------------------------------------- */
 
 export default function ModelDetailScreen({
   modelId,
@@ -156,34 +233,14 @@ export default function ModelDetailScreen({
   const isTabletOrWide = width >= 640;
   const isWide = width >= 960;
 
-  const translateModelStatus = (status?: string | null): string => {
-    if (!status) return "";
-
-    const normalized = String(status).trim().toUpperCase();
-    const mapped = MODEL_STATUS_KEYS[normalized];
-
-    if (mapped) {
-      return t(mapped.labelKey, { defaultValue: mapped.fallback });
-    }
-
-    return t(String(status), { defaultValue: String(status) });
-  };
-
-  const translateModelStatusHint = (status?: string | null): string => {
-    if (!status) return "";
-
-    const normalized = String(status).trim().toUpperCase();
-    const hintKey = MODEL_STATUS_KEYS[normalized]?.hintKey;
-
-    return hintKey ? t(hintKey, { defaultValue: "" }) : "";
-  };
-
   const normalizedRole = String(role ?? "").toUpperCase();
+
   const canEdit =
     orgCanAdmin ||
     normalizedRole === "EDITOR" ||
     normalizedRole === "ADMIN" ||
     normalizedRole === "OWNER";
+
   const canAdmin =
     orgCanAdmin || normalizedRole === "ADMIN" || normalizedRole === "OWNER";
 
@@ -195,6 +252,7 @@ export default function ModelDetailScreen({
 
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Measure | null>(null);
+
   const form = useForm(EMPTY_MEASURE);
   const { setValues } = form;
   const v = form.values;
@@ -209,10 +267,16 @@ export default function ModelDetailScreen({
     setEditing(null);
   }, [orgId, modelId]);
 
+  /* ------------------------------------------------------------------------ */
+  /* Queries                                                                  */
+  /* ------------------------------------------------------------------------ */
+
   const modelQuery = useOrgQuery<SemanticModelDetail>(
     orgId,
     `/models/${enc(modelId)}`,
-    { enabled: Boolean(orgId) && Boolean(modelId) },
+    {
+      enabled: Boolean(orgId) && Boolean(modelId),
+    },
   );
 
   const measuresQuery = useOrgQuery<Measure[]>(
@@ -232,12 +296,18 @@ export default function ModelDetailScreen({
     },
   );
 
+  /* ------------------------------------------------------------------------ */
+  /* Form                                                                     */
+  /* ------------------------------------------------------------------------ */
+
   useEffect(() => {
     if (!open) return;
+
     if (!editing) {
       setValues(EMPTY_MEASURE);
       return;
     }
+
     setValues({
       name: editing.name ?? "",
       expression: editing.expression ?? "",
@@ -247,53 +317,107 @@ export default function ModelDetailScreen({
     });
   }, [open, editing, setValues]);
 
+  /* ------------------------------------------------------------------------ */
+  /* Query Refresh                                                            */
+  /* ------------------------------------------------------------------------ */
+
   const refresh = () => {
-    void queryClient.invalidateQueries({ queryKey: qk.model(orgId, modelId) });
+    void queryClient.invalidateQueries({
+      queryKey: qk.model(orgId, modelId),
+    });
+
     void queryClient.invalidateQueries({
       queryKey: qk.measures(orgId, modelId),
     });
-    void queryClient.invalidateQueries({ queryKey: qk.llm(orgId, modelId) });
+
+    void queryClient.invalidateQueries({
+      queryKey: qk.llm(orgId, modelId),
+    });
   };
+
+  /* ------------------------------------------------------------------------ */
+  /* Mutations                                                                */
+  /* ------------------------------------------------------------------------ */
 
   const approveModel = useMutation({
     mutationFn: () => api.approveModel(orgId, modelId),
+
     onSuccess: () => {
       refresh();
-      void queryClient.invalidateQueries({ queryKey: qk.models(orgId) });
-      toast.show({ message: t("Model approved") });
+
+      void queryClient.invalidateQueries({
+        queryKey: qk.models(orgId),
+      });
+
+      toast.show({
+        message: t("Model approved"),
+      });
     },
-    onError: (error) => toast.show({ message: errorMessage(error) }),
+
+    onError: (error) => {
+      toast.show({
+        message: errorMessage(error),
+      });
+    },
   });
 
   const deleteModel = useMutation({
     mutationFn: () => api.deleteModel(orgId, modelId),
+
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: qk.models(orgId) });
-      toast.show({ message: t("Model deleted") });
+      void queryClient.invalidateQueries({
+        queryKey: qk.models(orgId),
+      });
+
+      toast.show({
+        message: t("Model deleted"),
+      });
+
       onDeleted?.();
     },
-    onError: (error) => toast.show({ message: errorMessage(error) }),
+
+    onError: (error) => {
+      toast.show({
+        message: errorMessage(error),
+      });
+    },
   });
 
   const approval = useMutation({
     mutationFn: ({ id, on }: { id: string; on: boolean }) =>
       api.setMeasureApproval(orgId, modelId, id, on),
+
     onSuccess: (_data, vars) => {
       refresh();
+
       toast.show({
         message: vars.on ? t("Measure approved") : t("Approval revoked"),
       });
     },
-    onError: (error) => toast.show({ message: errorMessage(error) }),
+
+    onError: (error) => {
+      toast.show({
+        message: errorMessage(error),
+      });
+    },
   });
 
   const deleteMeasure = useMutation({
     mutationFn: (id: string) => api.deleteMeasure(orgId, modelId, id),
+
     onSuccess: () => {
       refresh();
-      toast.show({ message: t("Measure deleted") });
+
+      toast.show({
+        message: t("Measure deleted"),
+      });
     },
-    onError: (error) => toast.show({ message: errorMessage(error) }),
+
+    onError: (error) => {
+      toast.show({
+        message: errorMessage(error),
+      });
+    },
   });
 
   const saveMeasure = useMutation({
@@ -305,12 +429,15 @@ export default function ModelDetailScreen({
         businessDefinition: v.businessDefinition.trim(),
         synonyms: splitSynonyms(v.synonyms),
       };
+
       return editing
         ? api.updateMeasure(orgId, modelId, editing.id, payload)
         : api.createMeasure(orgId, modelId, payload);
     },
+
     onSuccess: () => {
       refresh();
+
       toast.show({
         message: editing
           ? editing.approved
@@ -318,9 +445,20 @@ export default function ModelDetailScreen({
             : t("Measure saved")
           : t("Measure added"),
       });
+
       setOpen(false);
     },
+
+    onError: (error) => {
+      toast.show({
+        message: errorMessage(error),
+      });
+    },
   });
+
+  /* ------------------------------------------------------------------------ */
+  /* Delete Actions                                                           */
+  /* ------------------------------------------------------------------------ */
 
   const askDeleteModel = async () => {
     const confirmed = await confirm({
@@ -330,7 +468,10 @@ export default function ModelDetailScreen({
       cancelLabel: t("Cancel"),
       destructive: true,
     });
-    if (confirmed) deleteModel.mutate();
+
+    if (confirmed) {
+      deleteModel.mutate();
+    }
   };
 
   const askDeleteMeasure = async (item: Measure) => {
@@ -341,8 +482,15 @@ export default function ModelDetailScreen({
       cancelLabel: t("Cancel"),
       destructive: true,
     });
-    if (confirmed) deleteMeasure.mutate(item.id);
+
+    if (confirmed) {
+      deleteMeasure.mutate(item.id);
+    }
   };
+
+  /* ------------------------------------------------------------------------ */
+  /* Measure Actions                                                          */
+  /* ------------------------------------------------------------------------ */
 
   const startCreate = () => {
     saveMeasure.reset();
@@ -356,18 +504,25 @@ export default function ModelDetailScreen({
     setOpen(true);
   };
 
+  /* ------------------------------------------------------------------------ */
+  /* Measure Data                                                             */
+  /* ------------------------------------------------------------------------ */
+
   const list = useMemo(
     () => (Array.isArray(measuresQuery.data) ? measuresQuery.data : []),
     [measuresQuery.data],
   );
+
   const approvedCount = useMemo(
     () => list.filter((m) => m.approved).length,
     [list],
   );
 
   const normalizedMeasureSearch = measureSearch.trim().toLowerCase();
+
   const filteredList = useMemo(() => {
     if (!normalizedMeasureSearch) return list;
+
     return list.filter(
       (m) =>
         matchesQuery(m.name, normalizedMeasureSearch) ||
@@ -379,6 +534,7 @@ export default function ModelDetailScreen({
   }, [list, normalizedMeasureSearch]);
 
   const totalPages = Math.max(1, Math.ceil(filteredList.length / pageSize));
+
   const currentPage = Math.min(page, totalPages);
 
   useEffect(() => {
@@ -386,7 +542,9 @@ export default function ModelDetailScreen({
   }, [normalizedMeasureSearch]);
 
   useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
   }, [page, totalPages]);
 
   const paginatedMeasures = useMemo(() => {
@@ -396,20 +554,34 @@ export default function ModelDetailScreen({
 
   const rangeStart =
     filteredList.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+
   const rangeEnd = Math.min(filteredList.length, currentPage * pageSize);
 
+  /* ------------------------------------------------------------------------ */
+  /* LLM Context                                                              */
+  /* ------------------------------------------------------------------------ */
+
   const normalizedLlmSearch = llmSearch.trim().toLowerCase();
+
   const filteredLlmPayload = useMemo(() => {
     if (!llmQuery.data) return null;
+
     const measures = Array.isArray(llmQuery.data.measures)
       ? llmQuery.data.measures
       : [];
+
     const glossary = Array.isArray(llmQuery.data.glossary)
       ? llmQuery.data.glossary
       : [];
+
     if (!normalizedLlmSearch) {
-      return { ...llmQuery.data, measures, glossary };
+      return {
+        ...llmQuery.data,
+        measures,
+        glossary,
+      };
     }
+
     return {
       ...llmQuery.data,
       measures: measures.filter((m) => matchesQuery(m, normalizedLlmSearch)),
@@ -418,17 +590,20 @@ export default function ModelDetailScreen({
   }, [llmQuery.data, normalizedLlmSearch]);
 
   const model = modelQuery.data;
+
   const llmJson = filteredLlmPayload
     ? JSON.stringify(filteredLlmPayload, null, 2)
     : "";
 
-  const isModelApproved =
-    String(model?.status ?? "")
-      .trim()
-      .toUpperCase() === "APPROVED";
+  const isModelApproved = normalizeModelStatus(model?.status) === "Approved";
+
+  /* ------------------------------------------------------------------------ */
+  /* Measure Card                                                             */
+  /* ------------------------------------------------------------------------ */
 
   const renderMeasureCard = (item: Measure) => {
     const syns = normalizeSynonyms(item.synonyms);
+
     return (
       <Card>
         <View className="flex-row items-start gap-item">
@@ -439,6 +614,7 @@ export default function ModelDetailScreen({
             >
               {item.name}
             </Text>
+
             {item.description ? (
               <Text
                 numberOfLines={2}
@@ -448,14 +624,8 @@ export default function ModelDetailScreen({
               </Text>
             ) : null}
           </View>
-          <StatusBadge
-            status={item.approved ? "APPROVED" : "PENDING"}
-            label={
-              item.approved
-                ? translateModelStatus("APPROVED")
-                : translateModelStatus("PENDING")
-            }
-          />
+
+          <TranslatedMeasureStatusBadge approved={item.approved} />
         </View>
 
         <ScrollView horizontal className="rounded-md bg-muted p-3">
@@ -468,6 +638,7 @@ export default function ModelDetailScreen({
           label={t("Business definition")}
           value={item.businessDefinition || "—"}
         />
+
         <KeyValue
           label={t("Synonyms")}
           value={syns.length ? syns.join(", ") : "—"}
@@ -482,10 +653,14 @@ export default function ModelDetailScreen({
               icon={icons.key}
               loading={approval.isPending && approval.variables?.id === item.id}
               onPress={() =>
-                approval.mutate({ id: item.id, on: !item.approved })
+                approval.mutate({
+                  id: item.id,
+                  on: !item.approved,
+                })
               }
             />
           ) : null}
+
           {canEdit ? (
             <Btn
               small
@@ -495,6 +670,7 @@ export default function ModelDetailScreen({
               onPress={() => startEdit(item)}
             />
           ) : null}
+
           {canAdmin ? (
             <Btn
               small
@@ -511,6 +687,10 @@ export default function ModelDetailScreen({
       </Card>
     );
   };
+
+  /* ------------------------------------------------------------------------ */
+  /* Empty Measure State                                                      */
+  /* ------------------------------------------------------------------------ */
 
   const emptyMeasuresContent = measuresQuery.isLoading ? (
     <SkeletonRows />
@@ -549,6 +729,10 @@ export default function ModelDetailScreen({
     />
   );
 
+  /* ------------------------------------------------------------------------ */
+  /* Screen                                                                   */
+  /* ------------------------------------------------------------------------ */
+
   return (
     <>
       <Screen<Measure>
@@ -577,7 +761,10 @@ export default function ModelDetailScreen({
         onRefresh={() => {
           void modelQuery.refetch();
           void measuresQuery.refetch();
-          if (tab === "llm") void llmQuery.refetch();
+
+          if (tab === "llm") {
+            void llmQuery.refetch();
+          }
         }}
         list={
           isWide || tab !== "measures"
@@ -610,18 +797,15 @@ export default function ModelDetailScreen({
             >
               <View className="flex-row flex-wrap items-center gap-2">
                 <View className="flex-col">
-                  <StatusBadge
-                    status={model.status}
-                    label={translateModelStatus(model.status)}
-                  />
-                  {translateModelStatusHint(model.status) ? (
-                    <Body muted>{translateModelStatusHint(model.status)}</Body>
-                  ) : null}
+                  <TranslatedStatusBadge status={model.status} />
+                  <TranslatedStatusHint status={model.status} />
                 </View>
+                {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
                 <Text className="font-mono text-[12px] text-muted-foreground">
                   v{model.version}
                 </Text>
               </View>
+
               {canAdmin ? (
                 <View className="flex-row flex-wrap gap-stack">
                   {!isModelApproved ? (
@@ -634,6 +818,7 @@ export default function ModelDetailScreen({
                       onPress={() => approveModel.mutate()}
                     />
                   ) : null}
+
                   <Btn
                     small
                     variant="ghost"
@@ -671,6 +856,7 @@ export default function ModelDetailScreen({
             value={tab}
             onChange={(next) => setTab(next as TabMode)}
           />
+
           {tab === "measures" ? (
             <Body muted>
               {t(
@@ -679,7 +865,7 @@ export default function ModelDetailScreen({
             </Body>
           ) : null}
         </View>
-        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+
         {tab === "measures" ? (
           <>
             {measuresQuery.error ? (
@@ -713,6 +899,7 @@ export default function ModelDetailScreen({
                       )}
                     />
                   </View>
+
                   {measureSearch ? (
                     <Btn
                       small
@@ -739,6 +926,7 @@ export default function ModelDetailScreen({
                       ? ` (${t("filtered from")} ${list.length})`
                       : ""}
                   </Body>
+
                   <Chips
                     label={t("Per page:")}
                     options={PAGE_SIZE_PRESETS.map((preset) => ({
@@ -762,9 +950,11 @@ export default function ModelDetailScreen({
                       disabled={currentPage <= 1}
                       onPress={() => setPage((p) => Math.max(1, p - 1))}
                     />
+
                     <Text className="text-[13px] text-muted-foreground">
                       {t("Page")} {currentPage} {t("of")} {totalPages}
                     </Text>
+
                     <Btn
                       small
                       variant="secondary"
@@ -778,6 +968,7 @@ export default function ModelDetailScreen({
                 ) : null}
               </Card>
             ) : null}
+
             {isWide ? (
               paginatedMeasures.length === 0 ? (
                 emptyMeasuresContent
@@ -828,6 +1019,7 @@ export default function ModelDetailScreen({
                       )}
                     />
                   </View>
+
                   {llmSearch ? (
                     <Btn
                       small
@@ -858,6 +1050,7 @@ export default function ModelDetailScreen({
                     : ""}{" "}
                   {t("glossary terms — the exact payload served to your LLM.")}
                 </Body>
+
                 <ScrollView
                   horizontal
                   className="max-h-96 rounded-md bg-muted p-3"
@@ -872,6 +1065,7 @@ export default function ModelDetailScreen({
         )}
       </Screen>
 
+      {/* Measure Editor */}
       <Sheet
         visible={open}
         title={editing ? t("Edit measure") : t("Add measure")}
@@ -918,6 +1112,7 @@ export default function ModelDetailScreen({
               maxLength={200}
             />
           </View>
+
           <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
             <Field
               label={t("Synonyms")}
@@ -954,6 +1149,7 @@ export default function ModelDetailScreen({
               maxLength={2000}
             />
           </View>
+
           <View className={cn(isTabletOrWide && "min-w-[220px] flex-1")}>
             <Field
               label={t("Business definition")}
