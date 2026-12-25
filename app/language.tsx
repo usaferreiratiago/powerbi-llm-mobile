@@ -32,7 +32,7 @@ export default function LanguageScreen() {
             style={styles.item}
           >
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={styles.native}>{language.nativeName}</Text>
+              <Text style={styles.native}>{language.nativeLabel}</Text>
               <Text style={styles.english}>{language.label}</Text>
             </View>
             <Text style={styles.check}>
