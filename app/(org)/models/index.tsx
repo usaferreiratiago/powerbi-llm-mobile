@@ -1,4 +1,5 @@
 // Semantic models: the Power BI and warehouse models whose measures are governed.
+import { getModelStatusTranslation } from "@/src/i18n/model-status";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
@@ -7,19 +8,19 @@ import { Pressable, Text, View } from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import {
-    Banner,
-    Body,
-    Btn,
-    Chips,
-    EmptyState,
-    ErrorBox,
-    Field,
-    formatDate,
-    icons,
-    Screen,
-    Sheet,
-    SkeletonRows,
-    StatusBadge,
+  Banner,
+  Body,
+  Btn,
+  Chips,
+  EmptyState,
+  ErrorBox,
+  Field,
+  formatDate,
+  icons,
+  Screen,
+  Sheet,
+  SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
 import { api, qk, type SemanticModel, type SourceType } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
@@ -112,7 +113,16 @@ export default function ModelsScreen() {
                 <Text className="flex-1 font-body-semibold text-[16px] leading-[22px] text-foreground">
                   {model.name}
                 </Text>
-                <StatusBadge status={model.status} label={t(model.status)} />
+                <StatusBadge
+                  status={model.status}
+                  label={(() => {
+                    const translated = getModelStatusTranslation(model.status);
+
+                    return translated.key
+                      ? t(translated.key, { defaultValue: translated.fallback })
+                      : translated.fallback;
+                  })()}
+                />
               </View>
               <Body muted>{model.description || t("No description")}</Body>
               <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
