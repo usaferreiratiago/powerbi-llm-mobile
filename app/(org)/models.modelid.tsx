@@ -1,9 +1,4 @@
 // Model detail: manage semantic model status, DAX/SQL measures, approvals, and LLM context.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
-
 import { useToast } from "@/components/ui/Toast";
 import { useForm, useOrgQuery } from "@/features/hooks";
 import {
@@ -27,6 +22,10 @@ import { api, qk, type Measure, type MeasureInput } from "@/lib/api";
 import { asList, enc, errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
 import { cn } from "@/lib/utils";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 
 type TabMode = "measures" | "llm";
 
@@ -49,6 +48,8 @@ interface LlmContextResponse {
 
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_PRESETS = [10, 20, 50, 100] as const;
+
+const { t, i18n } = useTranslation();
 
 const MODEL_STATUS_KEYS: Record<NormalizedModelStatus, string> = {
   Draft: "pipeline.draft",
@@ -174,7 +175,6 @@ export default function ModelDetailScreen({
   modelId: string;
   onDeleted?: () => void;
 }) {
-  const { t } = useTranslation();
   const toast = useToast();
   const queryClient = useQueryClient();
   const { width } = useWindowDimensions();
