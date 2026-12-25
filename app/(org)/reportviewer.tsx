@@ -2,7 +2,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { useToast } from "@/components/ui/Toast";
 import { VIEWER_SAMPLE_LAYOUT_JSON } from "@/features/samples";
@@ -159,6 +165,34 @@ function normalizeRenderedLayout(raw: RenderedLayout): RenderedLayout {
         }
       : activePage,
   };
+}
+
+function InspectorKeyValue({
+  label,
+  value,
+  mono = false,
+}: {
+  label: string;
+  value: string;
+  mono?: boolean;
+}) {
+  return (
+    <View className="gap-1 border-t-hairline border-border pt-2">
+      <Text className="font-body text-[12px] leading-[16px] text-muted-foreground">
+        {label}
+      </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+        <Text
+          className={cn(
+            "text-[13px] leading-[18px] text-foreground",
+            mono ? "font-mono" : "font-body",
+          )}
+        >
+          {value}
+        </Text>
+      </ScrollView>
+    </View>
+  );
 }
 
 export default function ReportViewerScreen() {
@@ -331,7 +365,7 @@ export default function ReportViewerScreen() {
         {render.error ? (
           <Banner tone="error">{errorMessage(render.error)}</Banner>
         ) : null}
-
+        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
         {!isTabletOrWide ? (
           <Btn
             label={t("Render Layout")}
@@ -359,7 +393,7 @@ export default function ReportViewerScreen() {
                   : "flex-col",
               )}
             >
-              <View className="flex-row min-w-0 flex-1 items-start gap-item">
+              <View className="min-w-0 flex-1 flex-row items-start gap-item">
                 <View className="min-w-0 flex-1">
                   <SectionTitle detail={rendered.summary}>
                     {rendered.reportName}
@@ -447,14 +481,14 @@ export default function ReportViewerScreen() {
               ) : null}
             </View>
           )}
-          {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+
           <View
             className={cn(
               "w-full gap-item",
               isWide ? "flex-row items-start" : "flex-col",
             )}
           >
-            <View className={cn(isWide ? "min-w-0 flex-[1.55]" : "w-full")}>
+            <View className={cn(isWide ? "min-w-0 flex-[1.45]" : "w-full")}>
               <Card>
                 <SectionTitle
                   detail={`${page.width} × ${page.height} · ${page.visibleVisualCount}/${page.visualCount} ${t("visible")}`}
@@ -564,7 +598,7 @@ export default function ReportViewerScreen() {
 
             <View
               className={cn(
-                isWide ? "min-w-0 flex-1 gap-item" : "w-full gap-item",
+                isWide ? "min-w-0 flex-[1.15] gap-item" : "w-full gap-item",
               )}
             >
               {selected ? (
@@ -592,7 +626,7 @@ export default function ReportViewerScreen() {
                     label={t("Generator")}
                     value={selected.howCreated ?? t("Manual")}
                   />
-                  <KeyValue
+                  <InspectorKeyValue
                     label={t("Measures Bound")}
                     value={
                       selected.measures.length
@@ -601,7 +635,7 @@ export default function ReportViewerScreen() {
                     }
                     mono
                   />
-                  <KeyValue
+                  <InspectorKeyValue
                     label={t("Categories / Columns Bound")}
                     value={
                       selected.categories.length
@@ -626,7 +660,7 @@ export default function ReportViewerScreen() {
                   <Body muted>{t("None")}</Body>
                 ) : null}
                 {rendered.semanticBindings.measures.map((measure) => (
-                  <KeyValue
+                  <InspectorKeyValue
                     key={`${measure.table}.${measure.name}`}
                     label={`${measure.table}[${measure.name}]`}
                     value={measure.expression ?? measure.description ?? "—"}
@@ -638,7 +672,7 @@ export default function ReportViewerScreen() {
                   <Body muted>{t("None")}</Body>
                 ) : null}
                 {rendered.semanticBindings.columns.map((column) => (
-                  <KeyValue
+                  <InspectorKeyValue
                     key={`${column.table}.${column.name}`}
                     label={`${column.table}[${column.name}]`}
                     value={column.dataType ?? column.description ?? "—"}
