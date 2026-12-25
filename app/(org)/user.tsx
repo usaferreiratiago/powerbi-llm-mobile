@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Text, useWindowDimensions, View } from "react-native";
+import { Image, Platform, Text, useWindowDimensions, View } from "react-native";
 
 import { Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
@@ -53,9 +53,11 @@ const LIMITS = {
   phone: 40,
   passwordMin: 8,
   passwordMax: 128,
+  avatarMaxBytes: 2 * 1024 * 1024,
 } as const;
 
 const AVATAR_SIZE = 48;
+const PREVIEW_AVATAR_SIZE = 56;
 
 const AVATAR_URL_OR_DATA_URI_REGEX =
   /^(https?:\/\/.+|data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,[A-Za-z0-9+/=]+)$/i;
@@ -134,6 +136,39 @@ function unwrapUserProfile(raw: unknown): UserProfileView {
   return raw as UserProfileView;
 }
 
+async function pickImageAsDataUri(): Promise<string | null> {
+  if (Platform.OS === "web" && typeof document !== "undefined") {
+    return new Promise((resolve, reject) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/png,image/jpeg,image/jpg,image/webp,image/gif";
+      input.onchange = () => {
+        const file = input.files?.[0];
+        if (!file) {
+          resolve(null);
+          return;
+        }
+        if (file.size > LIMITS.avatarMaxBytes) {
+          reject(new Error("Image must be 2 MB or smaller."));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result =
+            typeof reader.result === "string" ? reader.result : null;
+          resolve(result);
+        };
+        reader.onerror = () =>
+          reject(new Error("Could not read the selected image."));
+        reader.readAsDataURL(file);
+      };
+      input.click();
+    });
+  }
+
+  return null;
+}
+
 export default function UserScreen() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -177,6 +212,7 @@ export default function UserScreen() {
   const [role, setRole] = useState<Role>("EDITOR");
   const [isActive, setIsActive] = useState(true);
   const [formError, setFormError] = useState<string | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
 
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [passwordUser, setPasswordUser] = useState<UserProfileView | null>(
@@ -241,6 +277,7 @@ export default function UserScreen() {
   useEffect(() => {
     if (!open) return;
     setFormError(null);
+    setPreviewFailed(false);
     if (!editing) {
       setValuesRef.current(EMPTY_FORM);
       setRole("EDITOR");
@@ -286,6 +323,29 @@ export default function UserScreen() {
     ]);
   };
 
+  const handleUploadPhoto = async () => {
+    try {
+      const dataUri = await pickImageAsDataUri();
+      if (!dataUri) {
+        if (Platform.OS !== "web") {
+          toast.show({
+            message: t("Paste an image URL below or upload from the web app."),
+          });
+        }
+        return;
+      }
+      setFormError(null);
+      setPreviewFailed(false);
+      form.set("avatarUrl")(dataUri);
+    } catch (error) {
+      const msg = errorMessage(error, t("Unable to upload profile photo."));
+      setFormError(msg);
+      toast.show({ message: msg });
+    }
+  };
+  {
+    /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
+  }
   const save = useMutation({
     mutationFn: async () => {
       if (!orgId) {
@@ -472,6 +532,9 @@ export default function UserScreen() {
 
   const usersListNotFound = isNotFoundError(usersQuery.error);
 
+  const previewAvatarSrc = v.avatarUrl.trim();
+  const showPreviewAvatar = Boolean(previewAvatarSrc) && !previewFailed;
+
   const renderUserCard = (item: UserProfileView) => {
     const roleInOrg = getUserOrgRole(item, orgId);
     const avatarSrc = item.avatarUrl?.trim() || "";
@@ -623,7 +686,7 @@ export default function UserScreen() {
         }
       />
     );
-{/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+
   return (
     <>
       <Screen<UserProfileView>
@@ -729,6 +792,69 @@ export default function UserScreen() {
       >
         {formError ? <Banner tone="error">{formError}</Banner> : null}
 
+        {/* Photo Upload & Preview */}
+        <View className="flex-row flex-wrap items-center gap-item rounded-control border border-border bg-muted/40 p-3">
+          <View
+            className="shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-muted"
+            style={{
+              width: PREVIEW_AVATAR_SIZE,
+              height: PREVIEW_AVATAR_SIZE,
+              borderRadius: PREVIEW_AVATAR_SIZE / 2,
+            }}
+          >
+            {showPreviewAvatar ? (
+              <Image
+                source={{ uri: previewAvatarSrc }}
+                resizeMode="cover"
+                style={{
+                  width: PREVIEW_AVATAR_SIZE,
+                  height: PREVIEW_AVATAR_SIZE,
+                  borderRadius: PREVIEW_AVATAR_SIZE / 2,
+                }}
+                onError={() => setPreviewFailed(true)}
+              />
+            ) : (
+              <Text className="font-body-semibold text-[16px] text-muted-foreground">
+                {getInitials(
+                  v.name || editing?.name || "",
+                  v.email || editing?.email,
+                )}
+              </Text>
+            )}
+          </View>
+
+          <View className="min-w-[180px] flex-1 gap-1">
+            <Text className="font-body-medium text-[14px] text-foreground">
+              {t("Profile Photo")}
+            </Text>
+            <Text className="text-[12px] text-muted-foreground">
+              {t("PNG, JPG, WebP, or GIF up to 2 MB.")}
+            </Text>
+          </View>
+
+          <View className="flex-row flex-wrap gap-stack">
+            <Btn
+              small
+              variant="secondary"
+              label={t("Upload photo")}
+              icon={icons.upload}
+              onPress={() => void handleUploadPhoto()}
+            />
+            {previewAvatarSrc ? (
+              <Btn
+                small
+                variant="ghost"
+                label={t("Clear")}
+                icon={icons.trash}
+                onPress={() => {
+                  setPreviewFailed(false);
+                  form.set("avatarUrl")("");
+                }}
+              />
+            ) : null}
+          </View>
+        </View>
+
         <View
           className={cn(
             "gap-item",
@@ -805,6 +931,7 @@ export default function UserScreen() {
               value={v.avatarUrl.startsWith("data:image/") ? "" : v.avatarUrl}
               onChangeText={(text) => {
                 setFormError(null);
+                setPreviewFailed(false);
                 form.set("avatarUrl")(text);
               }}
               autoCapitalize="none"
