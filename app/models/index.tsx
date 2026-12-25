@@ -13,139 +13,25 @@ import {
   Screen,
   Sheet,
   SkeletonRows,
+  StatusBadge,
 } from "@/features/ui";
 import { api, qk, type SemanticModel, type SourceType } from "@/lib/api";
 import { errorMessage } from "@/lib/http";
 import { useOrg } from "@/lib/use-org";
+import { getModelStatusTranslation } from "@/src/i18n/model-status";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, Text, View } from "react-native";
 
+const DEFAULT_PAGE_SIZE = 20;
+
 const SOURCES: { value: SourceType; label: string }[] = [
   { value: "POWER_BI", label: "Power BI" },
   { value: "BIGQUERY", label: "BigQuery" },
   { value: "OTHER", label: "Other" },
 ];
-
-type NormalizedModelStatus =
-  | "DRAFT"
-  | "ENRICHED"
-  | "APPROVED"
-  | "ARCHIVED"
-  | "PENDING";
-
-interface ModelStatusConfig {
-  key: string;
-  fallback: string;
-}
-
-const MODEL_STATUS_KEYS: Record<NormalizedModelStatus, ModelStatusConfig> = {
-  DRAFT: {
-    key: "pipeline.draft",
-    fallback: "Draft",
-  },
-  ENRICHED: {
-    key: "pipeline.enriched",
-    fallback: "Enriched",
-  },
-  APPROVED: {
-    key: "pipeline.approved",
-    fallback: "Approved",
-  },
-  ARCHIVED: {
-    key: "pipeline.archived",
-    fallback: "Archived",
-  },
-  PENDING: {
-    key: "pipeline.pending",
-    fallback: "Pending review",
-  },
-};
-
-const STATUS_ALIASES: Record<string, NormalizedModelStatus> = {
-  DRAFT: "DRAFT",
-  NEW: "DRAFT",
-
-  ENRICHED: "ENRICHED",
-  REVIEWED: "ENRICHED",
-  IN_REVIEW: "ENRICHED",
-  INREVIEW: "ENRICHED",
-  UNDER_REVIEW: "ENRICHED",
-
-  APPROVED: "APPROVED",
-  PUBLISHED: "APPROVED",
-  VERIFIED: "APPROVED",
-
-  ARCHIVED: "ARCHIVED",
-  DEPRECATED: "ARCHIVED",
-  INACTIVE: "ARCHIVED",
-
-  PENDING: "PENDING",
-  PENDING_REVIEW: "PENDING",
-  WAITING_REVIEW: "PENDING",
-};
-
-const DEFAULT_PAGE_SIZE = 20;
-
-/* -------------------------------------------------------------------------- */
-/* Status normalization                                                       */
-/* -------------------------------------------------------------------------- */
-
-function normalizeModelStatus(status: unknown): NormalizedModelStatus | null {
-  if (status == null) {
-    return null;
-  }
-
-  const normalized = String(status)
-    .trim()
-    .replace(/([a-z])([A-Z])/g, "$1_$2")
-    .replace(/[\s-]+/g, "_")
-    .toUpperCase();
-
-  if (!normalized) {
-    return null;
-  }
-
-  return STATUS_ALIASES[normalized] ?? null;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Translated model status badge                                              */
-/* -------------------------------------------------------------------------- */
-
-function TranslatedModelStatusBadge({ status }: { status?: string | null }) {
-  const { t } = useTranslation();
-
-  const normalizedStatus = normalizeModelStatus(status);
-
-  const config = normalizedStatus ? MODEL_STATUS_KEYS[normalizedStatus] : null;
-
-  const label = config
-    ? t(config.key, {
-        defaultValue: config.fallback,
-      })
-    : String(status ?? "").trim() ||
-      t("Unknown", {
-        defaultValue: "Unknown",
-      });
-
-  return (
-    <View className="shrink-0 rounded-full border border-border bg-muted px-3 py-1">
-      <Text
-        numberOfLines={1}
-        className="font-body-medium text-[11px] text-foreground"
-      >
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Models screen                                                              */
-/* -------------------------------------------------------------------------- */
 
 export default function ModelsScreen() {
   const { t, i18n } = useTranslation();
@@ -158,14 +44,13 @@ export default function ModelsScreen() {
 
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
-
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [sourceType, setSourceType] = useState<SourceType>("POWER_BI");
 
-  /* ------------------------------------------------------------------------ */
-  /* Models query                                                             */
-  /* ------------------------------------------------------------------------ */
+  // ---------------------------------------------------------------------------
+  // Models query
+  // ---------------------------------------------------------------------------
 
   const models = useQuery({
     queryKey: qk.models(orgId, page),
@@ -173,18 +58,42 @@ export default function ModelsScreen() {
     enabled: Boolean(orgId),
   });
 
+  const modelItems = models.data?.items ?? [];
   const total = models.data?.total ?? 0;
-
   const pages = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
 
-  /* ------------------------------------------------------------------------ */
-  /* Create model                                                             */
-  /* ------------------------------------------------------------------------ */
+  // ---------------------------------------------------------------------------
+  // Translation helpers
+  // ---------------------------------------------------------------------------
+
+  const translateStatus = (status: unknown): string => {
+    const translated = getModelStatusTranslation(status);
+
+    if (!translated.key) {
+      return t("Unknown", {
+        defaultValue: translated.fallback || "Unknown",
+      });
+    }
+
+    return t(translated.key, {
+      defaultValue: translated.fallback,
+    });
+  };
+
+  // ---------------------------------------------------------------------------
+  // Create model
+  // ---------------------------------------------------------------------------
 
   const resetCreateForm = () => {
     setName("");
     setDescription("");
     setSourceType("POWER_BI");
+  };
+
+  const closeCreateForm = () => {
+    setCreating(false);
+    create.reset();
+    resetCreateForm();
   };
 
   const create = useMutation({
@@ -211,18 +120,13 @@ export default function ModelsScreen() {
         queryKey: ["org", orgId, "models"],
       });
 
-      await queryClient.invalidateQueries({
-        queryKey: qk.models(orgId, page),
-      });
-
       toast.show({
         message: t("Model created", {
           defaultValue: "Model created",
         }),
       });
 
-      setCreating(false);
-      resetCreateForm();
+      closeCreateForm();
 
       router.push({
         pathname: "/(org)/models/[modelId]",
@@ -239,9 +143,9 @@ export default function ModelsScreen() {
     },
   });
 
-  /* ------------------------------------------------------------------------ */
-  /* Model navigation                                                         */
-  /* ------------------------------------------------------------------------ */
+  // ---------------------------------------------------------------------------
+  // Model navigation
+  // ---------------------------------------------------------------------------
 
   const openModel = (model: SemanticModel) => {
     router.push({
@@ -251,12 +155,10 @@ export default function ModelsScreen() {
       },
     });
   };
-  {
-    /* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */
-  }
-  /* ------------------------------------------------------------------------ */
-  /* Pagination                                                               */
-  /* ------------------------------------------------------------------------ */
+
+  // ---------------------------------------------------------------------------
+  // Pagination
+  // ---------------------------------------------------------------------------
 
   const goToPreviousPage = () => {
     setPage((current) => Math.max(1, current - 1));
@@ -266,15 +168,12 @@ export default function ModelsScreen() {
     setPage((current) => Math.min(pages, current + 1));
   };
 
-  /* ------------------------------------------------------------------------ */
-  /* Model list                                                               */
-  /* ------------------------------------------------------------------------ */
-
-  const modelItems = models.data?.items ?? [];
+  // ---------------------------------------------------------------------------
+  // Model list
+  // ---------------------------------------------------------------------------
 
   const renderModel = (model: SemanticModel) => (
     <Pressable
-      key={model.id}
       accessibilityRole="link"
       accessibilityLabel={model.name}
       onPress={() => openModel(model)}
@@ -288,7 +187,10 @@ export default function ModelsScreen() {
           {model.name}
         </Text>
 
-        <TranslatedModelStatusBadge status={model.status} />
+        <StatusBadge
+          status={String(model.status ?? "UNKNOWN")}
+          label={translateStatus(model.status)}
+        />
       </View>
 
       <Body muted>
@@ -297,11 +199,17 @@ export default function ModelsScreen() {
             defaultValue: "No description",
           })}
       </Body>
-
+      {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
       <Text className="font-mono text-[12px] leading-[16px] text-muted-foreground">
-        {t(model.sourceType, {
-          defaultValue: model.sourceType,
-        })}
+        {t(
+          SOURCES.find((source) => source.value === model.sourceType)?.label ??
+            String(model.sourceType),
+          {
+            defaultValue:
+              SOURCES.find((source) => source.value === model.sourceType)
+                ?.label ?? String(model.sourceType),
+          },
+        )}
         {" · "}v{model.version}
         {" · "}
         {formatDate(model.updatedAt, i18n.language)}
@@ -309,9 +217,9 @@ export default function ModelsScreen() {
     </Pressable>
   );
 
-  /* ------------------------------------------------------------------------ */
-  /* Empty state                                                              */
-  /* ------------------------------------------------------------------------ */
+  // ---------------------------------------------------------------------------
+  // Empty state
+  // ---------------------------------------------------------------------------
 
   const emptyContent = models.isLoading ? (
     <SkeletonRows />
@@ -338,9 +246,9 @@ export default function ModelsScreen() {
     />
   );
 
-  /* ------------------------------------------------------------------------ */
-  /* Screen                                                                   */
-  /* ------------------------------------------------------------------------ */
+  // ---------------------------------------------------------------------------
+  // Screen
+  // ---------------------------------------------------------------------------
 
   return (
     <>
@@ -373,9 +281,8 @@ export default function ModelsScreen() {
         list={{
           data: modelItems,
           keyExtractor: (model) => model.id,
-          renderItem: renderModel,
+          renderItem: (model) => renderModel(model),
           empty: emptyContent,
-
           footer:
             pages > 1 ? (
               <View className="flex-row items-center justify-between gap-item">
@@ -426,10 +333,7 @@ export default function ModelsScreen() {
         title={t("New semantic model", {
           defaultValue: "New semantic model",
         })}
-        onClose={() => {
-          setCreating(false);
-          create.reset();
-        }}
+        onClose={closeCreateForm}
         footer={
           <Btn
             label={t("Create", {
