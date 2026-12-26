@@ -110,6 +110,12 @@ function normalizeStatus(status: unknown): NormalizedModelStatus | null {
  * `"pipeline.approved"`), which we detect via `=== key` and fall through
  * to step 2. The flat keys exist in every locale, so step 2 translates in
  * all languages.
+ *
+ * When the status is not recognized (not in STATUS_ALIASES) we fall back
+ * to the raw value **uppercased** — this keeps the badge visually
+ * consistent with the rest of the app (all other status pills render
+ * uppercase) and prevents raw lowercase/mixed-case values from leaking
+ * through to the UI.
  */
 function resolveStatusLabel(
   status: unknown,
@@ -118,7 +124,8 @@ function resolveStatusLabel(
   const normalized = normalizeStatus(status);
 
   if (!normalized) {
-    return String(status ?? "Unknown");
+    const raw = String(status ?? "").trim();
+    return raw ? raw.toUpperCase() : "UNKNOWN";
   }
 
   const primaryKey = STATUS_PRIMARY_KEYS[normalized];
@@ -387,7 +394,7 @@ export default function ModelDetailScreen() {
                     setPage(1);
                   }}
                 />
-
+                {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
                 {pages > 1 ? (
                   <View className="flex-row items-center justify-between gap-item">
                     <Btn
@@ -470,7 +477,7 @@ export default function ModelDetailScreen() {
         ) : model.isLoading ? (
           <SkeletonRows rows={1} />
         ) : null}
-        {/* 20 9  1  7  15 8  5  14 18 9  17 21 518 9  2  5  9  18 15 6  5  18 18 5  9  18 1 */}
+
         <Chips
           options={[
             {
