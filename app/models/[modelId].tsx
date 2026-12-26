@@ -30,11 +30,11 @@ import { useOrg } from "@/lib/use-org";
 const PAGE_SIZES = ["5", "10", "25"] as const;
 
 type NormalizedModelStatus =
-  | "DRAFT"
-  | "ENRICHED"
-  | "APPROVED"
-  | "ARCHIVED"
-  | "PENDING";
+  | "draft"
+  | "enriched"
+  | "approved"
+  | "archived"
+  | "pending";
 
 /**
  * Primary translation keys (nested) for each canonical status. These are
@@ -43,11 +43,11 @@ type NormalizedModelStatus =
  * locale file (`"Approved"`, `"Draft"`, ...).
  */
 const STATUS_PRIMARY_KEYS: Record<NormalizedModelStatus, string> = {
-  DRAFT: "pipeline.draft",
-  ENRICHED: "pipeline.enriched",
-  APPROVED: "pipeline.approved",
-  ARCHIVED: "pipeline.archived",
-  PENDING: "pipeline.pending",
+  draft: "pipeline.draft",
+  enriched: "pipeline.enriched",
+  approved: "pipeline.approved",
+  archived: "pipeline.archived",
+  pending: "pipeline.pending",
 };
 
 /**
@@ -55,36 +55,34 @@ const STATUS_PRIMARY_KEYS: Record<NormalizedModelStatus, string> = {
  * de, it, pl) even when the nested `pipeline.*` block is missing.
  */
 const STATUS_FLAT_KEYS: Record<NormalizedModelStatus, string> = {
-  DRAFT: "Draft",
-  ENRICHED: "Enriched",
-  APPROVED: "Approved",
-  ARCHIVED: "Archived",
-  PENDING: "Pending review",
+  draft: "Draft",
+  enriched: "Enriched",
+  approved: "Approved",
+  archived: "Archived",
+  pending: "Pending review",
 };
 
 const STATUS_FALLBACKS: Record<NormalizedModelStatus, string> = {
-  DRAFT: "Draft",
-  ENRICHED: "Enriched",
-  APPROVED: "Approved",
-  ARCHIVED: "Archived",
-  PENDING: "Pending review",
+  draft: "Draft",
+  enriched: "Enriched",
+  approved: "Approved",
+  archived: "Archived",
+  pending: "Pending review",
 };
 
 const STATUS_ALIASES: Record<string, NormalizedModelStatus> = {
-  DRAFT: "DRAFT",
-  ENRICHED: "ENRICHED",
-  REVIEWED: "ENRICHED",
-  IN_REVIEW: "ENRICHED",
-  INREVIEW: "ENRICHED",
-  APPROVED: "APPROVED",
-  PUBLISHED: "APPROVED",
-  VERIFIED: "APPROVED",
-  ARCHIVED: "ARCHIVED",
-  DEPRECATED: "ARCHIVED",
-  INACTIVE: "ARCHIVED",
-  PENDING: "PENDING",
-  PENDING_REVIEW: "PENDING",
-  PENDINGREVIEW: "PENDING",
+  draft: "draft",
+  enriched: "enriched",
+  interview: "enriched",
+  approved: "approved",
+  published: "approved",
+  verified: "approved",
+  archived: "archived",
+  deprecated: "archived",
+  inactive: "archived",
+  pending: "pending",
+  pendingreview: "pending",
+  
 };
 
 function normalizeStatus(status: unknown): NormalizedModelStatus | null {
@@ -165,19 +163,13 @@ function LocalizedStatusBadge({ status }: { status: unknown }) {
   const { t } = useTranslation("translation");
   const normalized = normalizeStatus(status);
   const label = resolveStatusLabel(status, t);
-  console.log("[status]", {
-    status,
-    normalized,
-    label,
-    t: String(t("Approved")),
-  });
 
   const tone =
-    normalized === "APPROVED"
+    normalized === "approved"
       ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
-      : normalized === "PENDING"
+      : normalized === "pending"
         ? "bg-amber-500/15 border-amber-500/40 text-amber-200"
-        : normalized === "ARCHIVED"
+        : normalized === "archived"
           ? "bg-slate-800 border-slate-700 text-slate-300"
           : "bg-indigo-500/15 border-indigo-500/40 text-indigo-200";
 
@@ -312,7 +304,7 @@ export default function ModelDetailScreen() {
   const approvedCount = all.filter((measure) => measure.approved).length;
   const llmJson = llm.data ? pretty(llm.data) : "";
 
-  const isModelApproved = normalizeStatus(model.data?.status) === "APPROVED";
+  const isModelApproved = normalizeStatus(model.data?.status) === "approved";
 
   const approvedLabel = translateStatus("APPROVED");
 
