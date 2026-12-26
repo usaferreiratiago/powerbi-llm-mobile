@@ -55,19 +55,19 @@ const STATUS_PRIMARY_KEYS: Record<NormalizedModelStatus, string> = {
  * de, it, pl) even when the nested `pipeline.*` block is missing.
  */
 const STATUS_FLAT_KEYS: Record<NormalizedModelStatus, string> = {
-  draft: "Draft",
-  enriched: "Enriched",
-  approved: "Approved",
-  archived: "Archived",
-  pending: "Pending review",
+  draft: "draft",
+  enriched: "enriched",
+  approved: "approved",
+  archived: "rchived",
+  pending: "pending review",
 };
 
 const STATUS_FALLBACKS: Record<NormalizedModelStatus, string> = {
-  draft: "Draft",
-  enriched: "Enriched",
-  approved: "Approved",
-  archived: "Archived",
-  pending: "Pending review",
+  draft: "draft",
+  enriched: "enriched",
+  approved: "approved",
+  archived: "archived",
+  pending: "pending review",
 };
 
 const STATUS_ALIASES: Record<string, NormalizedModelStatus> = {
@@ -75,14 +75,11 @@ const STATUS_ALIASES: Record<string, NormalizedModelStatus> = {
   enriched: "enriched",
   interview: "enriched",
   approved: "approved",
-  published: "approved",
-  verified: "approved",
   archived: "archived",
   deprecated: "archived",
   inactive: "archived",
   pending: "pending",
   pendingreview: "pending",
-  
 };
 
 function normalizeStatus(status: unknown): NormalizedModelStatus | null {
@@ -304,9 +301,9 @@ export default function ModelDetailScreen() {
   const approvedCount = all.filter((measure) => measure.approved).length;
   const llmJson = llm.data ? pretty(llm.data) : "";
 
-  const isModelApproved = normalizeStatus(model.data?.status) === "approved";
+  const isModelapproved = normalizeStatus(model.data?.status) === "approved";
 
-  const approvedLabel = translateStatus("APPROVED");
+  const approvedLabel = translateStatus("approved");
 
   return (
     <>
@@ -451,10 +448,10 @@ export default function ModelDetailScreen() {
 
             {canAdmin ? (
               <View className="flex-row flex-wrap gap-stack">
-                {!isModelApproved ? (
+                {!isModelapproved ? (
                   <Btn
                     small
-                    label={t("Approve")}
+                    label={t("approve")}
                     icon={icons.check}
                     loading={approve.isPending}
                     onPress={() => approve.mutate()}
