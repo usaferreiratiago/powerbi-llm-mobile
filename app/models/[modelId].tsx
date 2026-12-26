@@ -165,6 +165,12 @@ function LocalizedStatusBadge({ status }: { status: unknown }) {
   const { t } = useTranslation("translation");
   const normalized = normalizeStatus(status);
   const label = resolveStatusLabel(status, t);
+  console.log("[status]", {
+    status,
+    normalized,
+    label,
+    t: String(t("Approved")),
+  });
 
   const tone =
     normalized === "APPROVED"
